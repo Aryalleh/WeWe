@@ -4,33 +4,82 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>WeWe — watch together</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Vazirmatn:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/style.css" />
+  <meta name="theme-color" content="#07080F" />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍿</text></svg>" />
 </head>
 <body>
   <!-- Landing -->
   <section id="landing" class="screen">
-    <div class="card">
-      <h1>🍿 WeWe</h1>
-      <p class="tagline">Watch movies together, in perfect sync, over any connection.
-        Everyone plays their own copy of the movie, so no streaming and no buffering.</p>
-      <label>Your name
-        <input id="nameInput" maxlength="40" placeholder="e.g. Sam" autocomplete="nickname" />
-      </label>
-      <label>Room code
-        <input id="roomInput" maxlength="40" placeholder="leave empty to create a new room" />
-      </label>
-      <button id="joinBtn" class="primary">Join room</button>
-      <div id="androidBox" class="android-box hidden">
-        <a id="openApp" class="btn-secondary" href="#">📱 Open in WeWe app</a>
-        <a id="getApp" class="small muted" href="/download">Don't have it? Download the Android app</a>
+    <div class="glow glow-a"></div>
+    <div class="glow glow-b"></div>
+
+    <header class="topbar">
+      <a href="/download" class="logo"><span aria-hidden="true">🍿</span> WeWe</a>
+      <div class="topbar-right">
+        <div class="lang-toggle" role="group" aria-label="Language">
+          <button type="button" data-set-lang="en">EN</button>
+          <button type="button" data-set-lang="fa" class="fa-font">فا</button>
+        </div>
+        <a href="/download" class="pill-btn">
+          <span data-l="en">Get the app</span><span data-l="fa">دریافت اپ</span>
+        </a>
       </div>
-      <ol class="how">
-        <li>Each person downloads the same movie file to their own device.</li>
-        <li>Join the same room and pick your local file.</li>
-        <li>Press play. Everyone stays in sync automatically.</li>
-      </ol>
-      <a class="get-app-link" href="/download">📱 Get the Android app · دانلود اپ اندروید</a>
+    </header>
+
+    <div class="join-wrap">
+      <div class="join-copy">
+        <span class="badge"><span class="dot"></span>
+          <span data-l="en">No streaming · works on slow internet</span>
+          <span data-l="fa">بدون استریم · با اینترنت ضعیف هم کار می‌کند</span>
+        </span>
+        <h1>
+          <span data-l="en">Watch together.<br><span class="grad">Perfectly in sync.</span></span>
+          <span data-l="fa">با هم تماشا کنید،<br><span class="grad">کاملاً همزمان</span></span>
+        </h1>
+        <p class="tagline">
+          <span data-l="en">Everyone plays their own copy of the movie and WeWe keeps every screen on the same frame. No uploads, no buffering.</span>
+          <span data-l="fa">هرکس فیلم را از روی دستگاه خودش پخش می‌کند و WeWe همه صفحه‌ها را روی یک فریم نگه می‌دارد. بدون آپلود، بدون بافرینگ.</span>
+        </p>
+        <ol class="how">
+          <li><span class="num">1</span>
+            <span data-l="en">Each person gets the same movie on their own device.</span>
+            <span data-l="fa">هر نفر همان فیلم را روی دستگاه خودش داشته باشد.</span></li>
+          <li><span class="num">2</span>
+            <span data-l="en">Join the same room and pick your local file.</span>
+            <span data-l="fa">وارد همان اتاق شوید و فایل خودتان را انتخاب کنید.</span></li>
+          <li><span class="num">3</span>
+            <span data-l="en">Press play. Everyone stays in sync automatically.</span>
+            <span data-l="fa">پخش را بزنید. همه به‌طور خودکار همگام می‌مانند.</span></li>
+        </ol>
+      </div>
+
+      <div class="card">
+        <h2>
+          <span data-l="en">Start a watch party</span>
+          <span data-l="fa">یک تماشای گروهی شروع کنید</span>
+        </h2>
+        <label><span data-l="en">Your name</span><span data-l="fa">نام شما</span>
+          <input id="nameInput" maxlength="40" placeholder="e.g. Sam" data-ph-en="e.g. Sam" data-ph-fa="مثلاً سارا" autocomplete="nickname" />
+        </label>
+        <label><span data-l="en">Room code</span><span data-l="fa">کد اتاق</span>
+          <input id="roomInput" maxlength="40" dir="ltr" placeholder="leave empty to create a new room" data-ph-en="leave empty to create a new room" data-ph-fa="برای ساخت اتاق جدید خالی بگذارید" />
+        </label>
+        <button id="joinBtn" class="primary">
+          <span data-l="en">Join room</span><span data-l="fa">ورود به اتاق</span>
+        </button>
+        <div id="androidBox" class="android-box hidden">
+          <a id="openApp" class="btn-secondary" href="#">📱 <span data-l="en">Open in WeWe app</span><span data-l="fa">باز کردن در اپ WeWe</span></a>
+          <a id="getApp" class="small muted" href="/download"><span data-l="en">Don't have it? Download the Android app</span><span data-l="fa">اپ را ندارید؟ اپ اندروید را دانلود کنید</span></a>
+        </div>
+        <p class="card-note">
+          <span data-l="en">🔒 Your movie never leaves your device.</span>
+          <span data-l="fa">🔒 فیلم شما هرگز از دستگاهتان خارج نمی‌شود.</span>
+        </p>
+      </div>
     </div>
   </section>
 
@@ -129,6 +178,7 @@
     </div>
   </dialog>
 
+  <script src="/i18n.js"></script>
   <script src="/sync-core.js"></script>
   <script src="/app.js"></script>
 </body>

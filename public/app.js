@@ -40,7 +40,7 @@
       e.preventDefault();
       const room = $('roomInput').value.trim().toLowerCase().replace(/[^a-z0-9-]/g, '-');
       const path = room.length >= 3 ? `/r/${encodeURIComponent(room)}` : '/';
-      const fallback = encodeURIComponent(location.origin + '/wewe.apk');
+      const fallback = encodeURIComponent(location.origin + '/download');
       location.href = `intent://${location.host}${path}#Intent;scheme=https;package=app.wewe;S.browser_fallback_url=${fallback};end`;
     });
   }
