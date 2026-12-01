@@ -1,0 +1,40 @@
+# WeWe server as a systemd service on port 443 (HTTPS).
+#
+# Setup (Debian/Ubuntu):
+#   sudo apt install -y nodejs npm certbot
+#   sudo certbot certonly --standalone -d wewe.aryalleh.ir     # needs port 80 free once
+#   sudo useradd --system --home /opt/wewe wewe
+#   sudo git clone <this repo> /opt/wewe && cd /opt/wewe && sudo npm install --omit=dev
+#   # let the service user read the certificate:
+#   sudo setfacl -R -m u:wewe:rX /etc/letsencrypt/live /etc/letsencrypt/archive
+#   sudo cp deploy/wewe.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now wewe
+#   # after certificate renewals:  sudo systemctl restart wewe
+#   # (add to /etc/letsencrypt/renewal-hooks/deploy/ to automate)
+#
+# Optional: copy the APK to /opt/wewe/public/wewe.apk to offer it at https://wewe.aryalleh.ir/wewe.apk
+
+[Unit]
+Description=WeWe watch-together server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=wewe
+WorkingDirectory=/opt/wewe
+Environment=PORT=443
+Environment=TLS_CERT=/etc/letsencrypt/live/wewe.aryalleh.ir/fullchain.pem
+Environment=TLS_KEY=/etc/letsencrypt/live/wewe.aryalleh.ir/privkey.pem
+ExecStart=/usr/bin/node server/index.js
+Restart=always
+RestartSec=2
+# Bind port 443 without running as root
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

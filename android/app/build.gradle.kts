@@ -7,7 +7,7 @@ plugins {
 
 /** The public WeWe server. Invite links on this domain (any port) open the app directly. */
 val weweHost = "wewe.aryalleh.ir"
-val weweServer = "https://$weweHost:8443"
+val weweServer = "https://$weweHost"
 
 /*
  * Release signing. App Links only verify when the APK is signed with the key whose
@@ -30,8 +30,8 @@ android {
         applicationId = "app.wewe"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.2.1"
+        versionCode = 4
+        versionName = "0.2.2"
         buildConfigField("String", "DEFAULT_SERVER", "\"$weweServer\"")
         manifestPlaceholders["inviteHost"] = weweHost
     }

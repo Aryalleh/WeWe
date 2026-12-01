@@ -83,7 +83,7 @@ class SyncCoreTest {
         assertEquals(Invite("https://wewe.aryalleh.ir", "movie-night"), parseInvite("https://wewe.aryalleh.ir/r/movie-night"))
         assertEquals(Invite("https://wewe.aryalleh.ir", "popcorn-ab12c"), parseInvite("https://wewe.aryalleh.ir/r/Popcorn-AB12C?x=1"))
         assertEquals(Invite("http://192.168.1.5:3000", "sofa"), parseInvite("http://192.168.1.5:3000/?room=sofa"))
-        assertEquals(Invite("https://wewe.aryalleh.ir:8443", "movie-night"), parseInvite("https://wewe.aryalleh.ir:8443/r/movie-night"))
+        assertEquals(Invite("https://wewe.aryalleh.ir:8443", "movie-night"), parseInvite("https://wewe.aryalleh.ir:8443/r/movie-night")) // other ports still work
         assertNull(parseInvite("https://wewe.aryalleh.ir/"))
         assertNull(parseInvite("https://wewe.aryalleh.ir/r/x"))
         assertNull(parseInvite("not a link"))
