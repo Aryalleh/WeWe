@@ -46,3 +46,19 @@ test('serves the landing page at /download', async () => {
   const css = await fetch(base() + '/download.css');
   assert.strictEqual(css.status, 200);
 });
+
+test('a malformed WebSocket frame closes only that connection, not the server', async () => {
+  const net = require('node:net');
+  const port = server.address().port;
+  const sock = net.connect(port, '127.0.0.1');
+  await new Promise((r) => sock.once('connect', r));
+  sock.write(
+    'GET /ws HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n' +
+      'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n',
+  );
+  await new Promise((r) => sock.once('data', r)); // 101 Switching Protocols
+  sock.write(Buffer.from([0x81, 0x02, 0x68, 0x69])); // text frame "hi" without the required mask
+  await new Promise((r) => sock.once('close', r));
+  const res = await fetch(base() + '/');
+  assert.strictEqual(res.status, 200);
+});

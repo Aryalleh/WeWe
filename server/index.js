@@ -18,7 +18,7 @@ const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 const ANDROID_PACKAGE = process.env.ANDROID_PACKAGE || 'app.wewe';
 const ANDROID_CERT_SHA256 = (
   process.env.ANDROID_CERT_SHA256 ||
-  'D1:CD:42:DB:B9:49:15:FB:27:5E:80:67:9A:4F:D5:CF:7F:FD:FA:5D:6B:5C:EC:89:F7:D7:CD:48:1E:F2:EA:54'
+  '2C:A2:50:7A:1B:17:67:42:65:10:82:DF:17:29:A4:AE:FD:83:C2:C8:E6:97:5B:10:B9:BF:96:03:87:AD:85:99'
 )
   .split(',')
   .map((s) => s.trim().toUpperCase())
@@ -154,6 +154,12 @@ wss.on('connection', (ws) => {
   ws.id = crypto.randomUUID();
   ws.isAlive = true;
   ws.on('pong', () => (ws.isAlive = true));
+  // A malformed frame (e.g. unmasked, from a proxy reload or a bad client) emits 'error'.
+  // Without a listener Node treats it as uncaught and the whole server, every room, goes down.
+  ws.on('error', (err) => {
+    console.warn(`ws ${ws.id} error: ${err.code || err.message}`);
+    ws.terminate();
+  });
 
   ws.on('message', (raw) => {
     let msg;
