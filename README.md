@@ -35,9 +35,11 @@ own local copy and follows that timeline.
    playing locally, and the timeline still tells them where to be once they're
    back. If a device actually stalls (slow disk or decoder), the room pauses for
    everyone and resumes when that person catches up.
-6. **Same-movie check.** Each file is fingerprinted (size plus a SHA-256 of
-   its first and last 2 MB) and compared. Different encodes with the same
-   length are fine. A different length gets a warning.
+6. **Same-movie check.** Only the running time is compared, so different
+   codecs, resolutions and file sizes are fine. Lengths within ±5 s count as
+   the same movie. A bigger difference shows a pop-up to the people involved
+   ("Watch anyway" / "Pick another file"), and they can still watch
+   together after dismissing it.
 
 Also included: chat, emoji reactions, subtitles (.srt/.vtt loaded locally),
 playback speed, invite links, keyboard shortcuts (space, ←/→, f, m), and
@@ -59,9 +61,7 @@ movie and anyone can press play.
 
 For people in different places, the server has to be reachable from the
 internet. Any Node host works (Fly.io, Render, Railway, a VPS). Serve it over
-**HTTPS**: browsers need a secure context for the SHA-256 file fingerprint
-(there's a fallback otherwise), and WebSockets switch to `wss://`
-automatically. The server only relays small JSON messages, so the smallest
+**HTTPS** (WebSockets switch to `wss://` automatically). The server only relays small JSON messages, so the smallest
 instance is plenty.
 
 ## Android app
@@ -88,7 +88,7 @@ Watch Together built in. Android and web users can be in the same room.
 - Same sync engine as the web client (`sync/SyncCore.kt` mirrors
   `public/sync-core.js`): NTP-style clock sync, scheduled starts,
   speed-nudge drift correction, auto-pause when someone stalls, and the same
-  file fingerprint, so a phone and a laptop recognise the same movie.
+  ±5 s movie-length check with a "lengths don't match" pop-up.
 - Side panel with who's watching (and whether they have the same file),
   chat and emoji reactions.
 

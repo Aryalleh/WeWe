@@ -163,6 +163,20 @@ input:not([type=range]):not([type=file]), select {
 #volume { width: 80px; accent-color: var(--accent); }
 #time { font-variant-numeric: tabular-nums; font-size: 13px; }
 
+/* Length-mismatch pop-up */
+dialog#lengthDialog {
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid #2c2c3a;
+  border-radius: var(--radius);
+  padding: 20px 22px;
+  width: min(440px, calc(100% - 32px));
+}
+dialog#lengthDialog::backdrop { background: rgba(0, 0, 0, .6); }
+dialog#lengthDialog h2 { margin: 0 0 8px; font-size: 18px; }
+dialog#lengthDialog ul { padding-left: 18px; margin: 6px 0 10px; }
+.dialog-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; flex-wrap: wrap; }
+
 /* Floating reactions */
 #reactions { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 4; }
 .float {

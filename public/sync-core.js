@@ -71,6 +71,24 @@
     return { action: 'nudge', rate: baseRate * (drift > 0 ? 1 - nudge : 1 + nudge) };
   }
 
+  /**
+   * "Same movie" check: only the running time matters (codec, quality and file size
+   * don't). Copies within ±5 s of each other are considered the same movie.
+   */
+  const DURATION_TOLERANCE = 5;
+
+  function durationsMatch(a, b) {
+    if (!(a > 0) || !(b > 0)) return true; // unknown yet: don't warn
+    return Math.abs(a - b) <= DURATION_TOLERANCE;
+  }
+
+  /** Other members whose movie length differs from mine by more than the tolerance. */
+  function lengthMismatches(myDuration, members, myId) {
+    return members.filter(
+      (m) => m.id !== myId && m.file && m.file.duration > 0 && !durationsMatch(myDuration, m.file.duration),
+    );
+  }
+
   function formatTime(sec) {
     if (!Number.isFinite(sec) || sec < 0) sec = 0;
     const h = Math.floor(sec / 3600);
@@ -90,5 +108,8 @@
     return 'WEBVTT\n\n' + body;
   }
 
-  return { ClockSync, expectedPosition, correction, formatTime, srtToVtt, HARD_SEEK, DEAD_ZONE };
+  return {
+    ClockSync, expectedPosition, correction, formatTime, srtToVtt,
+    durationsMatch, lengthMismatches, DURATION_TOLERANCE, HARD_SEEK, DEAD_ZONE,
+  };
 });

@@ -114,7 +114,7 @@ test('manual pause during a buffering wait cancels auto-resume', () => {
 test('file metadata is sanitised', () => {
   const r = new Room('abc', fakeClock());
   r.addMember('a', 'Ann');
-  r.setFile('a', { name: 'x'.repeat(500), size: '12', duration: 'nope', fingerprint: 'f' });
+  r.setFile('a', { name: 'x'.repeat(500), size: '12', duration: 'nope' });
   const m = r.memberList()[0];
   assert.strictEqual(m.file.name.length, 200);
   assert.strictEqual(m.file.size, 12);

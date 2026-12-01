@@ -115,6 +115,19 @@
     </aside>
   </section>
 
+  <dialog id="lengthDialog">
+    <h2>⚠ Movie lengths don't match</h2>
+    <p>Your copy is <strong id="lengthMine"></strong> long, but:</p>
+    <ul id="lengthList"></ul>
+    <p class="muted small">Different quality or codec is fine, but lengths more than
+      <span id="lengthTolerance"></span>&nbsp;s apart usually mean a different cut or version
+      (extended edition, intro removed…). You can still watch together; some scenes may be out of step.</p>
+    <div class="dialog-actions">
+      <button id="lengthRepick">Pick another file</button>
+      <button id="lengthIgnore" class="primary">Watch anyway</button>
+    </div>
+  </dialog>
+
   <script src="/sync-core.js"></script>
   <script src="/app.js"></script>
 </body>

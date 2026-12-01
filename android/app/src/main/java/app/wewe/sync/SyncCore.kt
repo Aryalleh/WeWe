@@ -1,6 +1,5 @@
 package app.wewe.sync
 
-import java.security.MessageDigest
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
@@ -66,7 +65,6 @@ object SyncTuning {
     const val HARD_SEEK = 0.75
     const val DEAD_ZONE = 0.04
     const val MAX_NUDGE = 0.08
-    const val CHUNK = 2 * 1024 * 1024
 }
 
 /** drift = local - expected (seconds). Positive means we're ahead. */
@@ -136,18 +134,12 @@ fun parseInvite(link: String): Invite? {
 }
 
 /**
- * File fingerprint compatible with the web client:
- * SHA-256( utf8(size) || first 2 MiB || last 2 MiB ).
- * [read] fills `buf` with bytes starting at absolute `position`.
+ * "Same movie" check: only the running time matters (codec, quality and file size don't).
+ * Copies within ±5 s of each other are the same movie. Mirrors public/sync-core.js.
  */
-fun fingerprint(size: Long, read: (position: Long, buf: ByteArray) -> Unit): String {
-    val md = MessageDigest.getInstance("SHA-256")
-    md.update(size.toString().toByteArray(Charsets.UTF_8))
-    val headLen = min(SyncTuning.CHUNK.toLong(), size).toInt()
-    val head = ByteArray(headLen).also { read(0, it) }
-    md.update(head)
-    val tailStart = max(0L, size - SyncTuning.CHUNK)
-    val tail = ByteArray((size - tailStart).toInt()).also { read(tailStart, it) }
-    md.update(tail)
-    return md.digest().joinToString("") { "%02x".format(it) }
+const val DURATION_TOLERANCE_SEC = 5.0
+
+fun durationsMatch(a: Double, b: Double): Boolean {
+    if (!(a > 0) || !(b > 0)) return true // unknown yet: don't warn
+    return abs(a - b) <= DURATION_TOLERANCE_SEC
 }

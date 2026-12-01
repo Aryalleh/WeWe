@@ -56,14 +56,13 @@ import app.wewe.sync.RoomState
 import app.wewe.sync.SyncClient
 import app.wewe.sync.correction
 import app.wewe.sync.expectedPosition
-import app.wewe.sync.fingerprint
+import app.wewe.sync.DURATION_TOLERANCE_SEC
+import app.wewe.sync.durationsMatch
+import app.wewe.sync.lengthMismatches
 import app.wewe.sync.formatTime
 import app.wewe.sync.normalizeRoomId
 import app.wewe.sync.randomRoomId
 import com.google.android.material.textfield.TextInputEditText
-import java.io.FileInputStream
-import java.nio.ByteBuffer
-import kotlin.concurrent.thread
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -147,6 +146,10 @@ class PlayerActivity : AppCompatActivity(), SyncClient.Listener, PlayerGestures.
         if (uri != null) loadSubtitle(uri)
     }
 
+    private val pickVideo = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) openVideo(uri, null)
+    }
+
     // ------------------------------------------------------------------ lifecycle
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -179,7 +182,7 @@ class PlayerActivity : AppCompatActivity(), SyncClient.Listener, PlayerGestures.
             }
         })
 
-        computeFingerprint()
+        updateMyFile()
         handler.post(ticker)
         scheduleHide()
         handleJoinExtras(intent)
@@ -201,20 +204,25 @@ class PlayerActivity : AppCompatActivity(), SyncClient.Listener, PlayerGestures.
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         val uri = intent.data ?: return
-        saveResume()
         setIntent(intent)
+        openVideo(uri, intent.getStringExtra(EXTRA_TITLE))
+        handleJoinExtras(intent)
+    }
+
+    /** Switch to another video file, staying in the room if we're in one. */
+    private fun openVideo(uri: Uri, title: String?) {
+        saveResume()
         videoUri = uri
         subtitleUri = null
         fileInfo = null
         orientationDecided = false
-        videoTitle = intent.getStringExtra(EXTRA_TITLE) ?: queryName(uri) ?: "Video"
+        videoTitle = title ?: queryName(uri) ?: "Video"
         findViewById<TextView>(R.id.title).text = videoTitle
         player.setMediaItem(buildMediaItem(), if (inRoom) 0 else prefs.resumePosition(uri))
         player.prepare()
         sync?.setReady(false)
-        computeFingerprint()
+        updateMyFile()
         roomState?.let { applyState(it, force = true) }
-        handleJoinExtras(intent)
     }
 
     override fun onStart() {
@@ -621,7 +629,7 @@ class PlayerActivity : AppCompatActivity(), SyncClient.Listener, PlayerGestures.
                         reportedBuffering = false
                         sync?.setBuffering(false)
                     }
-                    if (fileInfo == null || fileInfo?.duration == 0.0) computeFingerprint()
+                    if (fileInfo == null || fileInfo?.duration == 0.0) updateMyFile()
                 }
                 Player.STATE_ENDED -> if (!inRoom) setControlsVisible(true)
                 else -> {}
@@ -641,39 +649,61 @@ class PlayerActivity : AppCompatActivity(), SyncClient.Listener, PlayerGestures.
         }
     }
 
-    // ------------------------------------------------------------------ file identity
+    // ------------------------------------------------------------------ my movie & length check
 
-    private fun computeFingerprint() {
-        val uri = videoUri
-        val name = videoTitle
-        thread(name = "fingerprint") {
-            val result = try {
-                contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
-                    val size = pfd.statSize
-                    if (size <= 0) return@use null
-                    FileInputStream(pfd.fileDescriptor).channel.use { ch ->
-                        size to fingerprint(size) { pos, buf ->
-                            val bb = ByteBuffer.wrap(buf)
-                            var p = pos
-                            while (bb.hasRemaining()) {
-                                val n = ch.read(bb, p)
-                                if (n < 0) break
-                                p += n
-                            }
-                        }
-                    }
-                }
-            } catch (e: Exception) {
-                null
-            }
-            handler.post {
-                if (uri != videoUri) return@post
-                val (size, fp) = result ?: (0L to "unknown-${name.hashCode()}")
-                val info = FileInfo(name, size, durationSec(), fp)
-                fileInfo = info
-                if (info.duration > 0) sync?.announceFile(info)
-            }
+    /** Tells the room which movie I have. Only its length is compared with others. */
+    private fun updateMyFile() {
+        val size = try {
+            contentResolver.query(videoUri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use {
+                if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else 0L
+            } ?: 0L
+        } catch (e: Exception) {
+            0L
         }
+        val info = FileInfo(videoTitle, size, durationSec())
+        fileInfo = info
+        if (info.duration > 0) {
+            sync?.announceFile(info)
+            renderMembers()
+        }
+    }
+
+    /** Length warnings the user already dismissed: "memberId|theirSec|mySec". */
+    private val ackedMismatches = mutableSetOf<String>()
+    private var lengthDialog: AlertDialog? = null
+
+    private fun ackKey(m: Member, mine: FileInfo) =
+        "${m.id}|${m.file!!.duration.roundToInt()}|${mine.duration.roundToInt()}"
+
+    /**
+     * Copies are the same movie if their lengths are within ±5 s, whatever the codec or quality.
+     * Otherwise warn once with a pop-up; the user can still watch together.
+     */
+    private fun checkLengths() {
+        val mine = fileInfo ?: return
+        if (mine.duration <= 0 || lengthDialog?.isShowing == true || isFinishing) return
+        val fresh = lengthMismatches(mine.duration, members, sync?.myId).filter { ackKey(it, mine) !in ackedMismatches }
+        if (fresh.isEmpty()) return
+        val keys = fresh.map { ackKey(it, mine) }
+        val lines = fresh.joinToString("\n") { m ->
+            val diff = m.file!!.duration - mine.duration
+            "• ${m.name}: ${formatTime(m.file.duration)} (${formatTime(abs(diff).roundToInt().toDouble())} ${if (diff > 0) "longer" else "shorter"})"
+        }
+        val ack = { ackedMismatches.addAll(keys) }
+        lengthDialog = AlertDialog.Builder(this)
+            .setTitle("⚠ Movie lengths don't match")
+            .setMessage(
+                "Your copy is ${formatTime(mine.duration)} long, but:\n\n$lines\n\n" +
+                    "Different quality or codec is fine, but more than ${DURATION_TOLERANCE_SEC.toInt()} s difference " +
+                    "usually means a different cut or version. You can still watch together; some scenes may be out of step.",
+            )
+            .setPositiveButton("Watch anyway") { _, _ -> ack() }
+            .setNegativeButton("Pick another file") { _, _ ->
+                ack()
+                pickVideo.launch(arrayOf("video/*"))
+            }
+            .setOnCancelListener { ack() }
+            .show()
     }
 
     // ------------------------------------------------------------------ watch together
@@ -819,9 +849,8 @@ class PlayerActivity : AppCompatActivity(), SyncClient.Listener, PlayerGestures.
             val (status, col) = when {
                 m.file == null -> "○ no movie open" to R.color.warn
                 isMe || mine == null -> (if (m.ready) "● ready" else "● loading") to (if (m.ready) R.color.ok else R.color.warn)
-                m.file.fingerprint == mine.fingerprint -> "✓ same file" to R.color.ok
-                abs(m.file.duration - mine.duration) < 2 -> "≈ same length (different copy, OK)" to R.color.ok
-                else -> "⚠ different movie? (${formatTime(m.file.duration)})" to R.color.bad
+                durationsMatch(mine.duration, m.file.duration) -> "✓ same movie" to R.color.ok
+                else -> "⚠ length differs by ${formatTime(abs(m.file.duration - mine.duration).roundToInt().toDouble())}" to R.color.bad
             }
             list.addView(LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -840,6 +869,7 @@ class PlayerActivity : AppCompatActivity(), SyncClient.Listener, PlayerGestures.
                 })
             })
         }
+        checkLengths()
     }
 
     private fun addChat(from: String?, text: String, system: Boolean) {

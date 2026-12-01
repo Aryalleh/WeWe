@@ -125,7 +125,6 @@ class Room {
       name: String(file.name || '').slice(0, 200),
       size: Number(file.size) || 0,
       duration: Number(file.duration) || 0,
-      fingerprint: String(file.fingerprint || '').slice(0, 128),
     };
   }
 

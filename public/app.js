@@ -1,7 +1,7 @@
 /* WeWe client: local playback that follows the room's shared timeline. */
 (() => {
   'use strict';
-  const { ClockSync, expectedPosition, correction, formatTime, srtToVtt } = window.SyncCore;
+  const { ClockSync, expectedPosition, correction, formatTime, srtToVtt, durationsMatch, lengthMismatches, DURATION_TOLERANCE } = window.SyncCore;
 
   const $ = (id) => document.getElementById(id);
   const video = $('video');
@@ -14,7 +14,8 @@
     name: null,
     state: null, // room playback state from server
     members: [],
-    myFile: null, // { name, size, duration, fingerprint }
+    myFile: null, // { name, size, duration }
+    ackedMismatches: new Set(), // length warnings the user already dismissed
     clock: new ClockSync(),
     seekingUntil: 0, // ignore drift checks briefly after a hard seek
     startTimer: null,
@@ -321,32 +322,12 @@
       return;
     }
     overlay.classList.add('hidden');
-    const fingerprint = await fingerprintFile(file);
-    app.myFile = { name: file.name, size: file.size, duration: video.duration, fingerprint };
+    app.myFile = { name: file.name, size: file.size, duration: video.duration };
     send({ t: 'file', file: app.myFile });
     send({ t: 'ready', ready: true });
     showBanner(`✓ ${file.name} ready`, 1800);
     applyState(app.state);
-  }
-
-  // Identify the file without reading all of it: size + head + tail.
-  async function fingerprintFile(file) {
-    const CHUNK = 2 * 1024 * 1024;
-    const head = await file.slice(0, CHUNK).arrayBuffer();
-    const tail = await file.slice(Math.max(0, file.size - CHUNK)).arrayBuffer();
-    const sizeBytes = new TextEncoder().encode(String(file.size));
-    const all = new Uint8Array(sizeBytes.length + head.byteLength + tail.byteLength);
-    all.set(sizeBytes, 0);
-    all.set(new Uint8Array(head), sizeBytes.length);
-    all.set(new Uint8Array(tail), sizeBytes.length + head.byteLength);
-    if (window.crypto?.subtle) {
-      const digest = await crypto.subtle.digest('SHA-256', all);
-      return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
-    }
-    // Non-secure context (plain http on LAN IP): FNV-1a fallback.
-    let h = 0x811c9dc5;
-    for (let i = 0; i < all.length; i++) { h ^= all[i]; h = Math.imul(h, 0x01000193); }
-    return 'fnv-' + (h >>> 0).toString(16);
+    setMembers(app.members); // re-check lengths against everyone with my new file
   }
 
   // Subtitles
@@ -458,9 +439,8 @@
       let status;
       if (!m.file) status = '<span class="warn">○ no file yet</span>';
       else if (isMe || !mine) status = `<span class="${m.ready ? 'ok' : 'warn'}">● ${m.ready ? 'ready' : 'loading'}</span>`;
-      else if (m.file.fingerprint === mine.fingerprint) status = '<span class="ok">✓ same file</span>';
-      else if (Math.abs(m.file.duration - mine.duration) < 2) status = '<span class="ok">≈ same length (different copy, OK)</span>';
-      else status = `<span class="bad">⚠ different movie? (${formatTime(m.file.duration)})</span>`;
+      else if (durationsMatch(mine.duration, m.file.duration)) status = '<span class="ok">✓ same movie</span>';
+      else status = `<span class="bad">⚠ length differs by ${formatTime(Math.round(Math.abs(m.file.duration - mine.duration)))}</span>`;
       if (m.buffering) status += ' <span class="warn">· buffering</span>';
       li.innerHTML = `
         <div class="name"></div>
@@ -471,7 +451,43 @@
       if (m.file) li.querySelector('.file').textContent = m.file.name;
       ul.appendChild(li);
     }
+    checkLengths();
   }
+
+  // ---------- Movie length check ----------
+  // Only the running time is compared, so different codecs/qualities are fine.
+  // A difference over the tolerance shows a pop-up once; users can still watch together.
+  const lengthDialog = $('lengthDialog');
+  let pendingAcks = [];
+  const ackKey = (m, mine) => `${m.id}|${Math.round(m.file.duration)}|${Math.round(mine.duration)}`;
+
+  function checkLengths() {
+    const mine = app.myFile;
+    if (!mine || lengthDialog.open) return;
+    const fresh = lengthMismatches(mine.duration, app.members, app.myId).filter((m) => !app.ackedMismatches.has(ackKey(m, mine)));
+    if (!fresh.length) return;
+    pendingAcks = fresh.map((m) => ackKey(m, mine));
+    const list = $('lengthList');
+    list.innerHTML = '';
+    for (const m of fresh) {
+      const diff = m.file.duration - mine.duration;
+      const li = document.createElement('li');
+      li.textContent = `${m.name}: ${formatTime(m.file.duration)} (${formatTime(Math.round(Math.abs(diff)))} ${diff > 0 ? 'longer' : 'shorter'} than yours)`;
+      list.appendChild(li);
+    }
+    $('lengthMine').textContent = formatTime(mine.duration);
+    $('lengthTolerance').textContent = DURATION_TOLERANCE;
+    lengthDialog.showModal();
+  }
+
+  function ackLengths() {
+    for (const k of pendingAcks) app.ackedMismatches.add(k);
+    pendingAcks = [];
+    lengthDialog.close();
+  }
+  $('lengthIgnore').addEventListener('click', ackLengths);
+  $('lengthRepick').addEventListener('click', () => { ackLengths(); $('fileInput').click(); });
+  lengthDialog.addEventListener('cancel', () => { for (const k of pendingAcks) app.ackedMismatches.add(k); pendingAcks = []; });
 
   // ---------- Chat & reactions ----------
   function addChat(msg) {

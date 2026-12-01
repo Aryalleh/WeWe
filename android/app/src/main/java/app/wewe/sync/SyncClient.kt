@@ -13,7 +13,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 
-data class FileInfo(val name: String, val size: Long, val duration: Double, val fingerprint: String)
+data class FileInfo(val name: String, val size: Long, val duration: Double)
 
 data class Member(
     val id: String,
@@ -128,7 +128,7 @@ class SyncClient(
             JSONObject().put("t", "file").put(
                 "file",
                 JSONObject().put("name", file.name).put("size", file.size)
-                    .put("duration", file.duration).put("fingerprint", file.fingerprint),
+                    .put("duration", file.duration),
             ),
         )
         setReady(true)
@@ -200,10 +200,14 @@ class SyncClient(
             id = m.optString("id"),
             name = m.optString("name"),
             file = f?.let {
-                FileInfo(it.optString("name"), it.optLong("size"), it.optDouble("duration", 0.0), it.optString("fingerprint"))
+                FileInfo(it.optString("name"), it.optLong("size"), it.optDouble("duration", 0.0))
             },
             buffering = m.optBoolean("buffering"),
             ready = m.optBoolean("ready"),
         )
     }
 }
+
+/** Other members whose movie length differs from mine by more than the tolerance. */
+fun lengthMismatches(myDuration: Double, members: List<Member>, myId: String?): List<Member> =
+    members.filter { m -> m.id != myId && m.file != null && m.file.duration > 0 && !durationsMatch(myDuration, m.file.duration) }

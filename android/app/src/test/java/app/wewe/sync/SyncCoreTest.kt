@@ -66,16 +66,21 @@ class SyncCoreTest {
         assertEquals("https://wewe.aryalleh.ir:8443/r/sofa", ServerUrl.invite("wewe.aryalleh.ir:8443", "sofa"))
     }
 
-    /** Reference values computed with the web client's algorithm (see public/app.js). */
     @Test
-    fun fingerprintMatchesWebClient() {
-        val big = ByteArray(5 * 1024 * 1024 + 123) { i -> ((i * 31 + 7) and 255).toByte() }
-        val small = "hello wewe".toByteArray()
-        fun fp(data: ByteArray) = fingerprint(data.size.toLong()) { pos, buf ->
-            System.arraycopy(data, pos.toInt(), buf, 0, buf.size)
-        }
-        assertEquals("e566691afeca354c362bcbac551d5932f44ff4e0f083c094020614acad58d432", fp(big))
-        assertEquals("e9a7c004d944c0f78626e1d1aa32d47992217accb33eeecf91dda7cf5c0029e5", fp(small))
+    fun durationRuleIgnoresCodecAndQuality() {
+        assertTrue(durationsMatch(6000.0, 6000.0))
+        assertTrue(durationsMatch(6000.0, 6005.0))
+        assertTrue(durationsMatch(6000.0, 5995.0))
+        assertTrue(!durationsMatch(6000.0, 6005.5))
+        assertTrue(!durationsMatch(6000.0, 5700.0))
+        assertTrue(durationsMatch(0.0, 5700.0)) // my length unknown yet
+    }
+
+    @Test
+    fun listsOnlyMismatchedOthers() {
+        fun m(id: String, d: Double?) = Member(id, id, d?.let { FileInfo("f", 1, it) }, false, true)
+        val list = listOf(m("me", 6000.0), m("a", 6003.0), m("b", 5400.0), m("c", null))
+        assertEquals(listOf("b"), lengthMismatches(6000.0, list, "me").map { it.id })
     }
 
     @Test
