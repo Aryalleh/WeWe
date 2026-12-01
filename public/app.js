@@ -43,7 +43,6 @@
       const fallback = encodeURIComponent(location.origin + '/wewe.apk');
       location.href = `intent://${location.host}${path}#Intent;scheme=https;package=app.wewe;S.browser_fallback_url=${fallback};end`;
     });
-    fetch('/app-available').then((r) => r.ok && $('getApp').classList.remove('hidden')).catch(() => {});
   }
 
   function randomRoom() {

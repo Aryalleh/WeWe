@@ -70,6 +70,8 @@ input:not([type=range]):not([type=file]), select {
   border-radius: 8px; padding: 10px 16px; text-decoration: none; font-weight: 600;
 }
 .android-box a.small { color: var(--muted); }
+.get-app-link { display: block; text-align: center; font-size: 13px; color: var(--muted); }
+.get-app-link:hover { color: var(--text); }
 
 /* Room layout */
 #roomScreen { display: flex; }

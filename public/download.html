@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WeWe - Watch Together, Perfectly in Sync</title>
+  <meta name="description" content="Watch movies together with long-distance partners and friends, perfectly in sync, even on bad internet. Free Android app and web app. | با هم فیلم ببینید، کاملاً همزمان، حتی با اینترنت ضعیف.">
+  <meta property="og:title" content="WeWe - Watch together. Perfectly in sync.">
+  <meta property="og:description" content="Each person plays their own copy of the movie; WeWe keeps everyone on the same frame. Android + web, free.">
+  <meta name="theme-color" content="#07080F">
+  <!-- Design generated with UX Pilot; styles compiled from landing/ with `npm run build:landing`. -->
+  <link rel="stylesheet" href="/download.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Vazirmatn:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <script>
+    // Pick the language before first paint: ?lang=, then saved choice, then the browser's language.
+    (function () {
+      var q = new URLSearchParams(location.search).get('lang');
+      var saved = null;
+      try { saved = localStorage.getItem('wewe:lang'); } catch (e) {}
+      var nav = (navigator.languages && navigator.languages[0]) || navigator.language || '';
+      var lang = q === 'fa' || q === 'en' ? q : saved || (/^fa\b/i.test(nav) ? 'fa' : 'en');
+      window.__weweLang = lang;
+      if (lang === 'fa') {
+        document.documentElement.lang = 'fa';
+        document.documentElement.dir = 'rtl';
+        document.documentElement.className = 'font-fa';
+      }
+      document.write('<style>[data-l]:not([data-l="' + lang + '"]){display:none!important}</style>');
+    })();
+  </script>
+</head>
+<body class="bg-night font-sans text-white antialiased">
+
+<div id="page" class="relative min-h-screen overflow-hidden">
+
+  <!-- Ambient glows -->
+  <div class="pointer-events-none absolute -top-48 left-1/2 h-[640px] w-[980px] -translate-x-1/2 rounded-full bg-purple-600/25 blur-[140px]"></div>
+  <div class="pointer-events-none absolute top-[38%] end-[-12%] h-[520px] w-[520px] rounded-full bg-popcorn/15 blur-[140px]"></div>
+  <div class="pointer-events-none absolute top-[120%] start-[-10%] h-[460px] w-[460px] rounded-full bg-purple-700/20 blur-[140px]"></div>
+
+  <!-- HEADER -->
+  <header id="header" class="sticky top-0 z-50 border-b border-white/5 bg-night/70 backdrop-blur-xl">
+    <div class="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-4 lg:px-10">
+      <a href="#hero" id="logo" class="flex items-center gap-2 text-xl font-extrabold tracking-tight">
+        <span class="text-2xl" aria-hidden="true">🍿</span>
+        <span>WeWe</span>
+      </a>
+
+      <nav id="nav" class="hidden items-center gap-8 text-sm font-medium text-white/65 lg:flex">
+        <a href="#features" class="transition hover:text-white"><span data-l="en">Features</span><span data-l="fa">امکانات</span></a>
+        <a href="#how-it-works" class="transition hover:text-white"><span data-l="en">How it works</span><span data-l="fa">نحوه کار</span></a>
+        <a href="#download" class="transition hover:text-white"><span data-l="en">Download</span><span data-l="fa">دانلود</span></a>
+        <a href="#faq" class="transition hover:text-white"><span data-l="en">FAQ</span><span data-l="fa">سوالات متداول</span></a>
+      </nav>
+
+      <div class="flex items-center gap-3">
+        <div id="lang-toggle" class="flex items-center rounded-full border border-white/10 bg-white/5 p-1 text-xs font-semibold" role="group" aria-label="Language">
+          <button type="button" data-set-lang="en" class="rounded-full px-3 py-1.5 transition">EN</button>
+          <button type="button" data-set-lang="fa" class="rounded-full px-3 py-1.5 font-fa transition">فا</button>
+        </div>
+        <a href="#download" id="header-download" class="hidden rounded-xl bg-popcorn px-4 py-2 text-sm font-semibold text-night shadow-[0_8px_30px_-8px_rgba(255,159,28,0.7)] transition hover:brightness-110 sm:inline-block">
+          <i class="fa-solid fa-download me-1.5"></i><span data-l="en">Download</span><span data-l="fa">دانلود</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+
+    <!-- HERO -->
+    <section id="hero" class="relative mx-auto grid max-w-7xl items-center gap-16 px-5 pb-24 pt-14 lg:grid-cols-2 lg:px-10 lg:pt-24">
+      <div id="hero-copy">
+        <div class="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3.5 py-1.5 text-xs font-medium text-white/75">
+          <span class="relative flex h-2 w-2">
+            <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-popcorn opacity-75"></span>
+            <span class="relative inline-flex h-2 w-2 rounded-full bg-popcorn"></span>
+          </span>
+          <span data-l="en">Now on Android &amp; the web</span>
+          <span data-l="fa">اکنون برای اندروید و وب</span>
+        </div>
+
+        <h1 class="mt-6 text-5xl font-extrabold leading-[1.05] tracking-tight xl:text-7xl">
+          <span data-l="en">Watch together.<br><span class="bg-gradient-to-r from-popcorn-300 via-popcorn to-popcorn-500 bg-clip-text text-transparent">Perfectly in sync.</span></span>
+          <span data-l="fa">با هم تماشا کنید،<br><span class="bg-gradient-to-r from-popcorn-300 via-popcorn to-popcorn-500 bg-clip-text text-transparent">کاملاً همزمان</span></span>
+        </h1>
+
+        <p class="mt-6 max-w-xl text-lg leading-relaxed text-white/65">
+          <span data-l="en">WeWe keeps you and your partner on the exact same frame, even from different continents. Everyone downloads the movie to their own device, and WeWe only shares a tiny timeline, so playback stays in sync on slow internet.</span>
+          <span data-l="fa">WeWe شما و همراهتان را دقیقاً روی یک فریم نگه می‌دارد، حتی از دو سوی جهان. هرکس فیلم را روی دستگاه خودش دانلود می‌کند و WeWe فقط یک خط زمانی بسیار کوچک را همگام می‌کند، پس حتی با اینترنت ضعیف هم پخش هماهنگ می‌ماند.</span>
+        </p>
+
+        <div class="mt-10 flex flex-wrap items-center gap-4">
+          <a href="https://github.com/Aryalleh/WeWe/releases/latest/download/WeWe.apk" data-apk id="hero-download-apk" class="inline-flex items-center gap-2.5 rounded-2xl bg-gradient-to-r from-popcorn to-popcorn-500 px-6 py-3.5 font-semibold text-night shadow-[0_12px_40px_-10px_rgba(255,159,28,0.6)] transition hover:brightness-110">
+            <i class="fa-brands fa-android text-lg"></i>
+            <span data-l="en">Download for Android (APK)</span>
+            <span data-l="fa">دانلود برای اندروید (APK)</span>
+          </a>
+          <a href="/" id="hero-open-browser" class="inline-flex items-center gap-2.5 rounded-2xl border border-white/15 bg-white/5 px-6 py-3.5 font-semibold text-white transition hover:bg-white/10">
+            <i class="fa-solid fa-globe text-sm"></i>
+            <span data-l="en">Open in browser</span>
+            <span data-l="fa">باز کردن در مرورگر</span>
+          </a>
+        </div>
+
+        <p class="mt-6 flex items-center gap-2 text-sm text-white/50">
+          <i class="fa-solid fa-tag text-popcorn"></i>
+          <span data-l="en">Latest version: <span class="font-semibold text-white/80" data-version>v0.3.0</span><span data-updated-en></span></span>
+          <span data-l="fa">آخرین نسخه: <span class="font-semibold text-white/80" data-version>v0.3.0</span><span data-updated-fa></span></span>
+        </p>
+      </div>
+
+      <!-- Phone mockup -->
+      <div id="hero-visual" class="relative mx-auto w-full max-w-[340px]" aria-hidden="true">
+        <div class="absolute -inset-12 -z-10 rounded-full bg-purple-600/30 blur-3xl"></div>
+
+        <div id="phone" class="relative rounded-[3rem] border-[10px] border-[#1B1D33] bg-[#0A0B16] p-1 shadow-2xl shadow-purple-900/50">
+          <div class="flex h-[620px] flex-col overflow-hidden rounded-[2.4rem] bg-night-800">
+
+            <!-- status bar -->
+            <div class="flex items-center justify-between px-7 pt-3 text-[11px] font-semibold text-white/70" dir="ltr">
+              <span>9:41</span>
+              <span class="flex items-center gap-1.5">
+                <i class="fa-solid fa-signal text-[9px]"></i>
+                <i class="fa-solid fa-wifi text-[9px]"></i>
+                <i class="fa-solid fa-battery-three-quarters text-[10px]"></i>
+              </span>
+            </div>
+
+            <!-- room header -->
+            <div class="flex items-center justify-between px-5 pb-2 pt-4">
+              <div>
+                <p class="text-[10px] font-semibold uppercase tracking-widest text-white/40">
+                  <span data-l="en">Room · Movie night</span><span data-l="fa">اتاق · شب فیلم</span>
+                </p>
+                <p class="mt-0.5 text-sm font-bold">Midnight Rivers 🍿</p>
+              </div>
+              <div class="flex items-center">
+                <span class="flex h-7 w-7 items-center justify-center rounded-full border-2 border-[#12142A] bg-gradient-to-br from-popcorn to-popcorn-500 text-[10px] font-bold text-night">M</span>
+                <span class="-ms-2 flex h-7 w-7 items-center justify-center rounded-full border-2 border-[#12142A] bg-gradient-to-br from-purple-500 to-purple-800 text-[10px] font-bold">S</span>
+              </div>
+            </div>
+
+            <!-- video -->
+            <div class="relative mx-4 aspect-video overflow-hidden rounded-2xl bg-gradient-to-br from-[#3B1C6E] via-[#15123A] to-[#5A2A0C]">
+              <div class="absolute inset-0 bg-[radial-gradient(circle_at_70%_20%,rgba(255,159,28,0.35),transparent_55%)]"></div>
+              <div class="absolute start-3 top-3 flex items-center gap-1.5 rounded-full bg-black/40 px-2 py-1 text-[9px] font-bold uppercase tracking-wider text-white/90 backdrop-blur">
+                <span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span> <span data-l="en">Synced</span><span data-l="fa">همگام</span>
+              </div>
+              <div class="absolute inset-0 flex items-center justify-center">
+                <span class="flex h-12 w-12 items-center justify-center rounded-full bg-white/15 text-white backdrop-blur">
+                  <i class="fa-solid fa-pause text-sm"></i>
+                </span>
+              </div>
+
+              <!-- floating emoji reactions -->
+              <span class="absolute end-4 top-8 -rotate-12 text-2xl drop-shadow-lg">😂</span>
+              <span class="absolute end-12 top-16 rotate-6 text-xl opacity-90 drop-shadow-lg">🔥</span>
+              <span class="absolute start-6 top-20 rotate-12 text-lg opacity-80 drop-shadow-lg">😱</span>
+
+              <div class="absolute bottom-0 inset-x-0 bg-gradient-to-t from-black/70 to-transparent px-3 pb-2.5 pt-6" dir="ltr">
+                <div class="h-1 w-full overflow-hidden rounded-full bg-white/20">
+                  <div class="h-full w-[42%] rounded-full bg-gradient-to-r from-popcorn to-popcorn-500"></div>
+                </div>
+                <div class="mt-1.5 flex justify-between text-[9px] font-medium tabular-nums text-white/70">
+                  <span>00:42:18</span><span>02:46:05</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- sync status -->
+            <div class="mx-4 mt-3 flex items-center justify-between rounded-xl border border-emerald-400/20 bg-emerald-400/10 px-3 py-2 text-[11px] font-medium text-emerald-300">
+              <span class="flex items-center gap-2">
+                <i class="fa-solid fa-rotate text-[10px]"></i>
+                <span data-l="en">In sync · drift 0.04s</span>
+                <span data-l="fa">همگام · انحراف ۰٫۰۴ ثانیه</span>
+              </span>
+              <i class="fa-solid fa-circle-check"></i>
+            </div>
+
+            <!-- chat -->
+            <div class="mt-3 flex-1 space-y-2.5 overflow-hidden px-4">
+              <div class="me-auto max-w-[80%] rounded-2xl rounded-ss-md bg-white/[0.07] px-3 py-2 text-xs leading-snug text-white/90">
+                <span data-l="en">This scene is insane 🤯</span>
+                <span data-l="fa">این صحنه دیوانه‌کننده‌ست 🤯</span>
+              </div>
+              <div class="ms-auto max-w-[80%] rounded-2xl rounded-se-md bg-gradient-to-r from-popcorn to-popcorn-500 px-3 py-2 text-xs font-medium leading-snug text-night">
+                <span data-l="en">Pausing? Nope, keep going 😅</span>
+                <span data-l="fa">مکث؟ نه، ادامه بده 😅</span>
+              </div>
+              <div class="me-auto max-w-[80%] rounded-2xl rounded-ss-md bg-white/[0.07] px-3 py-2 text-xs leading-snug text-white/90">
+                <span data-l="en">Okay okay, I'm still on it 👀</span>
+                <span data-l="fa">باشه باشه، هنوز دارم می‌بینم 👀</span>
+              </div>
+            </div>
+
+            <!-- reactions + controls -->
+            <div class="mx-4 mb-4 mt-3 rounded-2xl border border-white/5 bg-white/[0.04] px-3 py-2.5">
+              <div class="flex items-center justify-around text-lg">
+                <span>😂</span><span>🔥</span><span>😱</span><span>👏</span><span>❤️</span>
+              </div>
+              <div class="mt-2 flex items-center justify-around border-t border-white/5 pt-2 text-xs text-white/60">
+                <i class="fa-solid fa-closed-captioning"></i>
+                <i class="fa-solid fa-volume-high"></i>
+                <i class="fa-solid fa-comment-dots"></i>
+                <i class="fa-solid fa-expand"></i>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- floating drift chip -->
+        <div class="absolute -start-10 top-[38%] hidden items-center gap-3 rounded-2xl border border-white/10 bg-night-900/80 px-4 py-3 shadow-xl backdrop-blur-xl xl:flex">
+          <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-popcorn/15 text-popcorn"><i class="fa-solid fa-bolt"></i></span>
+          <div>
+            <p class="text-xs font-semibold">
+              <span data-l="en">Drift corrected</span><span data-l="fa">انحراف اصلاح شد</span>
+            </p>
+            <p class="text-[11px] text-white/50">+12 ms · <span data-l="en">automatic</span><span data-l="fa">خودکار</span></p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- HOW IT WORKS -->
+    <section id="how-it-works" class="relative mx-auto max-w-7xl px-5 py-24 lg:px-10">
+      <div class="mx-auto max-w-2xl text-center">
+        <p class="text-sm font-semibold uppercase tracking-widest text-popcorn">
+          <span data-l="en">How it works</span><span data-l="fa">نحوه کار</span>
+        </p>
+        <h2 class="mt-3 text-4xl font-extrabold tracking-tight md:text-5xl">
+          <span data-l="en">Three steps to co-watching</span>
+          <span data-l="fa">سه قدم تا تماشای مشترک</span>
+        </h2>
+        <p class="mt-4 text-lg text-white/55">
+          <span data-l="en">No uploads, no streaming. Just the same movie and a shared timeline.</span>
+          <span data-l="fa">بدون آپلود، بدون استریم. فقط همان فیلم و یک خط زمانی مشترک.</span>
+        </p>
+      </div>
+
+      <div class="mt-16 grid gap-6 md:grid-cols-3">
+        <div id="step-1" class="relative overflow-hidden rounded-3xl border border-white/10 bg-white/[0.03] p-8 transition hover:border-popcorn/40">
+          <span class="pointer-events-none absolute -top-4 end-6 text-7xl font-extrabold text-white/[0.04]">01</span>
+          <span class="flex h-12 w-12 items-center justify-center rounded-2xl bg-popcorn/15 text-xl text-popcorn"><i class="fa-solid fa-download"></i></span>
+          <h3 class="mt-6 text-xl font-bold">
+            <span data-l="en">Download the same movie</span><span data-l="fa">فیلم یکسان را دانلود کنید</span>
+          </h3>
+          <p class="mt-3 leading-relaxed text-white/55">
+            <span data-l="en">Each of you gets the same movie on your own device. Different quality or format is fine. Nothing is uploaded anywhere.</span>
+            <span data-l="fa">هرکدام همان فیلم را روی دستگاه خودتان داشته باشید. کیفیت یا فرمت متفاوت مشکلی ندارد. چیزی جایی آپلود نمی‌شود.</span>
+          </p>
+        </div>
+
+        <div id="step-2" class="relative overflow-hidden rounded-3xl border border-white/10 bg-white/[0.03] p-8 transition hover:border-popcorn/40">
+          <span class="pointer-events-none absolute -top-4 end-6 text-7xl font-extrabold text-white/[0.04]">02</span>
+          <span class="flex h-12 w-12 items-center justify-center rounded-2xl bg-purple-500/15 text-xl text-purple-300"><i class="fa-solid fa-link"></i></span>
+          <h3 class="mt-6 text-xl font-bold">
+            <span data-l="en">Join the same room</span><span data-l="fa">وارد همان اتاق شوید</span>
+          </h3>
+          <p class="mt-3 leading-relaxed text-white/55">
+            <span data-l="en">Create a room and share the invite link. Your partner taps it and lands right in the room.</span>
+            <span data-l="fa">یک اتاق بسازید و لینک دعوت را بفرستید. همراهتان با یک ضربه مستقیم وارد اتاق می‌شود.</span>
+          </p>
+        </div>
+
+        <div id="step-3" class="relative overflow-hidden rounded-3xl border border-white/10 bg-white/[0.03] p-8 transition hover:border-popcorn/40">
+          <span class="pointer-events-none absolute -top-4 end-6 text-7xl font-extrabold text-white/[0.04]">03</span>
+          <span class="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-400/15 text-xl text-emerald-300"><i class="fa-solid fa-play"></i></span>
+          <h3 class="mt-6 text-xl font-bold">
+            <span data-l="en">Press play, stay in sync</span><span data-l="fa">پخش کنید، همگام بمانید</span>
+          </h3>
+          <p class="mt-3 leading-relaxed text-white/55">
+            <span data-l="en">Everyone starts together, and WeWe keeps every screen on the same frame.</span>
+            <span data-l="fa">همه با هم شروع می‌کنند و WeWe همه صفحه‌ها را روی یک فریم نگه می‌دارد.</span>
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- FEATURES -->
+    <section id="features" class="relative mx-auto max-w-7xl px-5 py-24 lg:px-10">
+      <div class="mx-auto max-w-2xl text-center">
+        <p class="text-sm font-semibold uppercase tracking-widest text-popcorn">
+          <span data-l="en">Features</span><span data-l="fa">امکانات</span>
+        </p>
+        <h2 class="mt-3 text-4xl font-extrabold tracking-tight md:text-5xl">
+          <span data-l="en">Everything for movie night, far apart</span>
+          <span data-l="fa">همه‌چیز برای شب فیلم، از راه دور</span>
+        </h2>
+      </div>
+
+      <div class="mt-16 grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+        <div id="feature-no-streaming" class="rounded-3xl border border-white/10 bg-white/[0.03] p-6 transition hover:-translate-y-0.5 hover:border-popcorn/40">
+          <span class="flex h-11 w-11 items-center justify-center rounded-xl bg-popcorn/15 text-popcorn"><i class="fa-solid fa-ban"></i></span>
+          <h3 class="mt-5 font-bold"><span data-l="en">No streaming</span><span data-l="fa">بدون استریم</span></h3>
+          <p class="mt-2 text-sm leading-relaxed text-white/55">
+            <span data-l="en">Your movie plays from your own storage. No buffering from our servers, ever.</span>
+            <span data-l="fa">فیلم از حافظه خودتان پخش می‌شود. هرگز بافرینگ از سرورهای ما نخواهید داشت.</span>
+          </p>
+        </div>
+        <div id="feature-bad-internet" class="rounded-3xl border border-white/10 bg-white/[0.03] p-6 transition hover:-translate-y-0.5 hover:border-popcorn/40">
+          <span class="flex h-11 w-11 items-center justify-center rounded-xl bg-popcorn/15 text-popcorn"><i class="fa-solid fa-wifi"></i></span>
+          <h3 class="mt-5 font-bold"><span data-l="en">Works on bad internet</span><span data-l="fa">روی اینترنت ضعیف هم کار می‌کند</span></h3>
+          <p class="mt-2 text-sm leading-relaxed text-white/55">
+            <span data-l="en">Only a tiny timeline travels over the network, so it stays smooth on slow or unstable connections.</span>
+            <span data-l="fa">فقط یک خط زمانی کوچک در شبکه رد و بدل می‌شود، پس روی اتصال کند یا ناپایدار هم روان می‌ماند.</span>
+          </p>
+        </div>
+        <div id="feature-sync" class="rounded-3xl border border-white/10 bg-white/[0.03] p-6 transition hover:-translate-y-0.5 hover:border-popcorn/40">
+          <span class="flex h-11 w-11 items-center justify-center rounded-xl bg-purple-500/15 text-purple-300"><i class="fa-solid fa-bolt"></i></span>
+          <h3 class="mt-5 font-bold"><span data-l="en">Sub-second sync</span><span data-l="fa">همگامی زیر یک ثانیه</span></h3>
+          <p class="mt-2 text-sm leading-relaxed text-white/55">
+            <span data-l="en">Automatic drift correction keeps everyone within a fraction of a second.</span>
+            <span data-l="fa">اصلاح خودکار انحراف، همه را در کسری از ثانیه هماهنگ نگه می‌دارد.</span>
+          </p>
+        </div>
+        <div id="feature-chat" class="rounded-3xl border border-white/10 bg-white/[0.03] p-6 transition hover:-translate-y-0.5 hover:border-popcorn/40">
+          <span class="flex h-11 w-11 items-center justify-center rounded-xl bg-purple-500/15 text-purple-300"><i class="fa-solid fa-comments"></i></span>
+          <h3 class="mt-5 font-bold"><span data-l="en">Chat &amp; emoji reactions</span><span data-l="fa">گفتگو و واکنش با ایموجی</span></h3>
+          <p class="mt-2 text-sm leading-relaxed text-white/55">
+            <span data-l="en">Talk live and drop emoji reactions right on top of the video.</span>
+            <span data-l="fa">زنده گپ بزنید و با ایموجی، روی خود ویدیو واکنش نشان دهید.</span>
+          </p>
+        </div>
+        <div id="feature-subtitles" class="rounded-3xl border border-white/10 bg-white/[0.03] p-6 transition hover:-translate-y-0.5 hover:border-popcorn/40">
+          <span class="flex h-11 w-11 items-center justify-center rounded-xl bg-popcorn/15 text-popcorn"><i class="fa-solid fa-closed-captioning"></i></span>
+          <h3 class="mt-5 font-bold"><span data-l="en">Subtitles</span><span data-l="fa">زیرنویس</span></h3>
+          <p class="mt-2 text-sm leading-relaxed text-white/55">
+            <span data-l="en">Load your own .srt or .vtt files and keep subtitles locked to the scene.</span>
+            <span data-l="fa">فایل‌های .srt یا .vtt خودتان را بارگذاری کنید تا زیرنویس هم همگام بماند.</span>
+          </p>
+        </div>
+        <div id="feature-gestures" class="rounded-3xl border border-white/10 bg-white/[0.03] p-6 transition hover:-translate-y-0.5 hover:border-popcorn/40">
+          <span class="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-400/15 text-emerald-300"><i class="fa-solid fa-hand-pointer"></i></span>
+          <h3 class="mt-5 font-bold"><span data-l="en">Gesture player</span><span data-l="fa">پخش‌کننده با حرکات لمسی</span></h3>
+          <p class="mt-2 text-sm leading-relaxed text-white/55">
+            <span data-l="en">Swipe for brightness and volume, slide to seek, double-tap to skip.</span>
+            <span data-l="fa">با کشیدن انگشت روشنایی و صدا را تنظیم کنید، با اسلاید جلو و عقب بروید و با دوبار ضربه رد شوید.</span>
+          </p>
+        </div>
+        <div id="feature-invites" class="rounded-3xl border border-white/10 bg-white/[0.03] p-6 transition hover:-translate-y-0.5 hover:border-popcorn/40">
+          <span class="flex h-11 w-11 items-center justify-center rounded-xl bg-purple-500/15 text-purple-300"><i class="fa-solid fa-user-plus"></i></span>
+          <h3 class="mt-5 font-bold"><span data-l="en">Invite links that open the app</span><span data-l="fa">لینک دعوتی که برنامه را باز می‌کند</span></h3>
+          <p class="mt-2 text-sm leading-relaxed text-white/55">
+            <span data-l="en">One tap from a message drops your friend straight into the right room.</span>
+            <span data-l="fa">با یک ضربه از روی پیام، دوستتان مستقیم وارد اتاق درست می‌شود.</span>
+          </p>
+        </div>
+        <div id="feature-private" class="rounded-3xl border border-white/10 bg-white/[0.03] p-6 transition hover:-translate-y-0.5 hover:border-popcorn/40">
+          <span class="flex h-11 w-11 items-center justify-center rounded-xl bg-popcorn/15 text-popcorn"><i class="fa-solid fa-lock"></i></span>
+          <h3 class="mt-5 font-bold"><span data-l="en">Private by design</span><span data-l="fa">حریم خصوصی از ابتدا</span></h3>
+          <p class="mt-2 text-sm leading-relaxed text-white/55">
+            <span data-l="en">Your movie never leaves your device. Only the sync timeline is shared.</span>
+            <span data-l="fa">فیلم شما هرگز از دستگاهتان خارج نمی‌شود. فقط خط زمانی همگام‌سازی به اشتراک گذاشته می‌شود.</span>
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- DOWNLOAD -->
+    <section id="download" class="relative mx-auto max-w-7xl px-5 py-24 lg:px-10">
+      <div id="download-card" class="relative overflow-hidden rounded-[2rem] border border-white/10 bg-gradient-to-br from-purple-900/40 via-night-800 to-popcorn/10 p-7 md:p-12 lg:p-16">
+        <div class="pointer-events-none absolute -top-32 end-[-80px] h-80 w-80 rounded-full bg-popcorn/20 blur-[100px]"></div>
+
+        <div class="relative grid items-center gap-14 lg:grid-cols-2">
+          <div>
+            <span class="flex h-14 w-14 items-center justify-center rounded-2xl bg-popcorn/15 text-2xl text-popcorn"><i class="fa-brands fa-android"></i></span>
+            <h2 class="mt-6 text-4xl font-extrabold tracking-tight md:text-5xl">
+              <span data-l="en">Get WeWe for Android</span>
+              <span data-l="fa">WeWe را برای اندروید دریافت کنید</span>
+            </h2>
+            <p class="mt-4 flex items-center gap-2 text-white/60">
+              <i class="fa-brands fa-github"></i>
+              <span data-l="en">Always the latest build from GitHub.</span>
+              <span data-l="fa">همیشه آخرین نسخه، مستقیم از GitHub.</span>
+            </p>
+
+            <a href="https://github.com/Aryalleh/WeWe/releases/latest/download/WeWe.apk" data-apk id="download-apk" class="mt-8 inline-flex w-full items-center justify-center gap-3 rounded-2xl bg-gradient-to-r from-popcorn to-popcorn-500 px-8 py-5 text-lg font-bold text-night shadow-[0_16px_50px_-12px_rgba(255,159,28,0.65)] transition hover:brightness-110 sm:w-auto">
+              <i class="fa-solid fa-download"></i>
+              <span data-l="en">Download APK</span>
+              <span data-l="fa">دانلود فایل APK</span>
+              <span class="rounded-md bg-night/20 px-2 py-0.5 text-xs font-semibold" dir="ltr" data-version>v0.3.0</span>
+            </a>
+
+            <p class="mt-4 text-sm text-white/45">
+              <a href="https://github.com/Aryalleh/WeWe/releases/latest" class="underline-offset-4 hover:text-white hover:underline">
+                <span data-l="en">Release notes &amp; all files on GitHub</span>
+                <span data-l="fa">یادداشت انتشار و همه فایل‌ها در GitHub</span>
+              </a>
+            </p>
+
+            <p class="mt-5 flex items-center gap-2 text-sm text-white/50">
+              <i class="fa-solid fa-globe"></i>
+              <span data-l="en">Prefer your browser? <a href="/" id="web-app" class="font-semibold text-popcorn underline-offset-4 hover:underline">Open the web app</a></span>
+              <span data-l="fa">ترجیح می‌دهید در مرورگر باشید؟ <a href="/" class="font-semibold text-popcorn underline-offset-4 hover:underline">وب‌اپ را باز کنید</a></span>
+            </p>
+          </div>
+
+          <div id="install-steps" class="rounded-3xl border border-white/10 bg-night/60 p-6 backdrop-blur md:p-8">
+            <p class="text-sm font-semibold uppercase tracking-widest text-white/50">
+              <span data-l="en">Install in 3 steps</span><span data-l="fa">نصب در ۳ قدم</span>
+            </p>
+            <ol class="mt-6 space-y-5">
+              <li class="flex gap-4">
+                <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-popcorn text-sm font-bold text-night">1</span>
+                <p class="pt-1.5 text-white/75">
+                  <span data-l="en">Download the APK file using the button.</span>
+                  <span data-l="fa">فایل APK را با دکمه دانلود کنید.</span>
+                </p>
+              </li>
+              <li class="flex gap-4">
+                <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-popcorn text-sm font-bold text-night">2</span>
+                <p class="pt-1.5 text-white/75">
+                  <span data-l="en">When prompted, allow installing unknown apps for your browser or file manager.</span>
+                  <span data-l="fa">وقتی درخواست شد، نصب برنامه‌های ناشناس را برای مرورگر یا مدیر فایل خود مجاز کنید.</span>
+                </p>
+              </li>
+              <li class="flex gap-4">
+                <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-popcorn text-sm font-bold text-night">3</span>
+                <p class="pt-1.5 text-white/75">
+                  <span data-l="en">Open the file, tap Install, and you're ready to watch. To update, just install the new APK over the old one.</span>
+                  <span data-l="fa">فایل را باز کنید، روی «نصب» بزنید و آماده تماشا هستید. برای به‌روزرسانی، کافی است APK جدید را روی نسخه قبلی نصب کنید.</span>
+                </p>
+              </li>
+            </ol>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section id="faq" class="relative mx-auto max-w-3xl px-5 py-24">
+      <div class="text-center">
+        <p class="text-sm font-semibold uppercase tracking-widest text-popcorn">
+          <span data-l="en">FAQ</span><span data-l="fa">سوالات متداول</span>
+        </p>
+        <h2 class="mt-3 text-4xl font-extrabold tracking-tight md:text-5xl">
+          <span data-l="en">Questions, answered</span>
+          <span data-l="fa">پرسش‌ها، پاسخ‌ها</span>
+        </h2>
+      </div>
+
+      <div class="mt-12 space-y-4">
+        <details class="group rounded-2xl border border-white/10 bg-white/[0.03] p-6 open:border-popcorn/30">
+          <summary class="flex cursor-pointer list-none items-center justify-between gap-4 font-semibold [&::-webkit-details-marker]:hidden">
+            <span data-l="en">Do both of us need the same file?</span>
+            <span data-l="fa">آیا هر دو نفر به فایل یکسان نیاز داریم؟</span>
+            <i class="fa-solid fa-plus text-popcorn transition group-open:rotate-45"></i>
+          </summary>
+          <p class="mt-4 leading-relaxed text-white/60">
+            <span data-l="en">You need the same movie, but not the same file. Different quality, size or format is fine. WeWe compares the running time, and if the lengths differ by more than a few seconds it warns you, in case one of you picked a different cut. WeWe never sends the movie itself.</span>
+            <span data-l="fa">باید همان فیلم را داشته باشید، اما لازم نیست فایل یکسان باشد. کیفیت، حجم یا فرمت متفاوت مشکلی ندارد. WeWe مدت زمان فیلم را مقایسه می‌کند و اگر بیش از چند ثانیه فرق داشته باشد هشدار می‌دهد، چون ممکن است یکی از شما نسخه دیگری را انتخاب کرده باشد. WeWe هرگز خود فیلم را ارسال نمی‌کند.</span>
+          </p>
+        </details>
+
+        <details class="group rounded-2xl border border-white/10 bg-white/[0.03] p-6 open:border-popcorn/30">
+          <summary class="flex cursor-pointer list-none items-center justify-between gap-4 font-semibold [&::-webkit-details-marker]:hidden">
+            <span data-l="en">Does it use my data?</span>
+            <span data-l="fa">آیا اینترنت من را زیاد مصرف می‌کند؟</span>
+            <i class="fa-solid fa-plus text-popcorn transition group-open:rotate-45"></i>
+          </summary>
+          <p class="mt-4 leading-relaxed text-white/60">
+            <span data-l="en">Very little. Only the playback timeline, chat messages and reactions travel over the network. The movie is downloaded once, on your own device, whenever you choose.</span>
+            <span data-l="fa">خیلی کم. فقط خط زمانی پخش، پیام‌های گفتگو و واکنش‌ها در شبکه رد و بدل می‌شوند. فیلم یک‌بار و روی دستگاه خودتان دانلود می‌شود، هر زمان که خودتان بخواهید.</span>
+          </p>
+        </details>
+
+        <details class="group rounded-2xl border border-white/10 bg-white/[0.03] p-6 open:border-popcorn/30">
+          <summary class="flex cursor-pointer list-none items-center justify-between gap-4 font-semibold [&::-webkit-details-marker]:hidden">
+            <span data-l="en">Can Android and browser users watch together?</span>
+            <span data-l="fa">آیا کاربران اندروید و مرورگر می‌توانند با هم تماشا کنند؟</span>
+            <i class="fa-solid fa-plus text-popcorn transition group-open:rotate-45"></i>
+          </summary>
+          <p class="mt-4 leading-relaxed text-white/60">
+            <span data-l="en">Yes. The Android app and the web app join the same rooms, so one person can watch on a phone and the other on a laptop.</span>
+            <span data-l="fa">بله. اپ اندروید و وب‌اپ وارد اتاق‌های یکسان می‌شوند، پس یک نفر می‌تواند روی گوشی و دیگری روی لپ‌تاپ تماشا کند.</span>
+          </p>
+        </details>
+
+        <details class="group rounded-2xl border border-white/10 bg-white/[0.03] p-6 open:border-popcorn/30">
+          <summary class="flex cursor-pointer list-none items-center justify-between gap-4 font-semibold [&::-webkit-details-marker]:hidden">
+            <span data-l="en">Is it free?</span>
+            <span data-l="fa">آیا رایگان است؟</span>
+            <i class="fa-solid fa-plus text-popcorn transition group-open:rotate-45"></i>
+          </summary>
+          <p class="mt-4 leading-relaxed text-white/60">
+            <span data-l="en">Yes, WeWe is free and open source. Get the latest build from GitHub or open the web app in your browser.</span>
+            <span data-l="fa">بله، WeWe رایگان و متن‌باز است. آخرین نسخه را از GitHub دریافت کنید یا وب‌اپ را در مرورگرتان باز کنید.</span>
+          </p>
+        </details>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- FOOTER -->
+  <footer id="footer" class="relative border-t border-white/5">
+    <div class="mx-auto flex max-w-7xl flex-col items-center justify-between gap-6 px-5 py-10 md:flex-row lg:px-10">
+      <div class="flex items-center gap-3">
+        <span class="text-2xl" aria-hidden="true">🍿</span>
+        <div>
+          <p class="font-extrabold tracking-tight">WeWe</p>
+          <p class="text-sm text-white/45">
+            <span data-l="en">Watch together, perfectly in sync.</span>
+            <span data-l="fa">با هم تماشا کنید، کاملاً همزمان.</span>
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-6 text-sm text-white/55">
+        <a href="#features" class="transition hover:text-white"><span data-l="en">Features</span><span data-l="fa">امکانات</span></a>
+        <a href="#faq" class="transition hover:text-white"><span data-l="en">FAQ</span><span data-l="fa">سوالات متداول</span></a>
+        <a href="https://github.com/Aryalleh/WeWe" id="footer-github" class="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-2 font-medium text-white transition hover:bg-white/10">
+          <i class="fa-brands fa-github"></i> GitHub
+        </a>
+      </div>
+
+      <p class="text-xs text-white/35">
+        <span data-l="en">© 2026 WeWe · Made for long-distance movie nights</span>
+        <span data-l="fa">© ۲۰۲۶ WeWe · ساخته‌شده برای شب‌های فیلم از راه دور</span>
+      </p>
+    </div>
+  </footer>
+
+</div>
+
+<script>
+  (function () {
+    var buttons = document.querySelectorAll('[data-set-lang]');
+    var styleEl = document.createElement('style');
+    document.head.appendChild(styleEl);
+
+    function setLang(lang) {
+      var isFa = lang === 'fa';
+      var root = document.documentElement;
+      root.lang = isFa ? 'fa' : 'en';
+      root.dir = isFa ? 'rtl' : 'ltr';
+      root.classList.toggle('font-fa', isFa);
+      styleEl.textContent = '[data-l]:not([data-l="' + lang + '"]){display:none!important}';
+      try { localStorage.setItem('wewe:lang', lang); } catch (e) {}
+
+      buttons.forEach(function (btn) {
+        var active = btn.getAttribute('data-set-lang') === lang;
+        btn.classList.toggle('bg-popcorn', active);
+        btn.classList.toggle('text-night', active);
+        btn.classList.toggle('shadow-[0_4px_14px_-4px_rgba(255,159,28,0.8)]', active);
+        btn.classList.toggle('text-white/55', !active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+    }
+
+    buttons.forEach(function (btn) {
+      btn.addEventListener('click', function () { setLang(btn.getAttribute('data-set-lang')); });
+    });
+    setLang(window.__weweLang || 'en');
+
+    // Show the real latest release: version from its title ("WeWe Android 0.3.0 (abc1234)") and its date.
+    fetch('https://api.github.com/repos/Aryalleh/WeWe/releases/latest', { headers: { Accept: 'application/vnd.github+json' } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (rel) {
+        if (!rel) return;
+        var m = /(\d+\.\d+\.\d+)/.exec(rel.name || rel.tag_name || '');
+        if (m) document.querySelectorAll('[data-version]').forEach(function (el) { el.textContent = 'v' + m[1]; });
+        var apk = (rel.assets || []).filter(function (a) { return /\.apk$/i.test(a.name); })[0];
+        if (apk) document.querySelectorAll('[data-apk]').forEach(function (el) { el.href = apk.browser_download_url; });
+        var when = new Date(rel.published_at || rel.created_at);
+        if (!isNaN(when)) {
+          var en = document.querySelector('[data-updated-en]');
+          var fa = document.querySelector('[data-updated-fa]');
+          en.textContent = ' · Updated ' + when.toLocaleDateString('en', { year: 'numeric', month: 'short', day: 'numeric' });
+          fa.textContent = ' · به‌روزرسانی ' + when.toLocaleDateString('fa-IR', { year: 'numeric', month: 'long', day: 'numeric' });
+        }
+      })
+      .catch(function () {});
+  })();
+</script>
+
+</body>
+</html>

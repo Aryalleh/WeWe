@@ -34,3 +34,15 @@ test('malformed paths do not crash the server', async () => {
   const res = await fetch(base() + '/%E0%A4%A');
   assert.strictEqual(res.status, 400);
 });
+
+test('serves the landing page at /download', async () => {
+  for (const p of ['/download', '/download/']) {
+    const res = await fetch(base() + p);
+    assert.strictEqual(res.status, 200);
+    assert.match(res.headers.get('content-type'), /text\/html/);
+    const html = await res.text();
+    assert.match(html, /releases\/latest\/download\/WeWe\.apk/);
+  }
+  const css = await fetch(base() + '/download.css');
+  assert.strictEqual(css.status, 200);
+});

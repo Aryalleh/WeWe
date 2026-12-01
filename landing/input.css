@@ -1,0 +1,6 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html { scroll-behavior: smooth; }
+html[dir='rtl'] h1, html[dir='rtl'] h2 { line-height: 1.35; letter-spacing: 0; }

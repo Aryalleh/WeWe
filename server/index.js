@@ -87,6 +87,7 @@ function serveStatic(req, res) {
   }
   // Room links like /r/abc123 serve the app shell.
   if (rel === '/' || rel.startsWith('/r/')) rel = '/index.html';
+  if (rel === '/download' || rel === '/download/') rel = '/download.html';
   const file = path.normalize(path.join(PUBLIC_DIR, rel));
   if (!file.startsWith(PUBLIC_DIR)) {
     res.writeHead(403);
