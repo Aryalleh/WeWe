@@ -61,6 +61,9 @@ class SyncCoreTest {
         assertEquals("ws://192.168.1.20:3000/ws", ServerUrl.webSocket("192.168.1.20:3000"))
         assertEquals("ws://10.0.2.2:3000/ws", ServerUrl.webSocket("http://10.0.2.2:3000"))
         assertEquals("https://a.b/r/room", ServerUrl.invite("https://a.b", "room"))
+        assertEquals("wss://wewe.aryalleh.ir:8443/ws", ServerUrl.webSocket("https://wewe.aryalleh.ir:8443"))
+        assertEquals("wss://wewe.aryalleh.ir:8443/ws", ServerUrl.webSocket("wewe.aryalleh.ir:8443"))
+        assertEquals("https://wewe.aryalleh.ir:8443/r/sofa", ServerUrl.invite("wewe.aryalleh.ir:8443", "sofa"))
     }
 
     /** Reference values computed with the web client's algorithm (see public/app.js). */
@@ -80,6 +83,7 @@ class SyncCoreTest {
         assertEquals(Invite("https://wewe.aryalleh.ir", "movie-night"), parseInvite("https://wewe.aryalleh.ir/r/movie-night"))
         assertEquals(Invite("https://wewe.aryalleh.ir", "popcorn-ab12c"), parseInvite("https://wewe.aryalleh.ir/r/Popcorn-AB12C?x=1"))
         assertEquals(Invite("http://192.168.1.5:3000", "sofa"), parseInvite("http://192.168.1.5:3000/?room=sofa"))
+        assertEquals(Invite("https://wewe.aryalleh.ir:8443", "movie-night"), parseInvite("https://wewe.aryalleh.ir:8443/r/movie-night"))
         assertNull(parseInvite("https://wewe.aryalleh.ir/"))
         assertNull(parseInvite("https://wewe.aryalleh.ir/r/x"))
         assertNull(parseInvite("not a link"))

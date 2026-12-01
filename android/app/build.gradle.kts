@@ -5,8 +5,9 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-/** The public WeWe server. Invite links on this domain open the app directly. */
+/** The public WeWe server. Invite links on this domain (any port) open the app directly. */
 val weweHost = "wewe.aryalleh.ir"
+val weweServer = "https://$weweHost:8443"
 
 /*
  * Release signing. App Links only verify when the APK is signed with the key whose
@@ -29,9 +30,9 @@ android {
         applicationId = "app.wewe"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0"
-        buildConfigField("String", "DEFAULT_SERVER", "\"https://$weweHost\"")
+        versionCode = 3
+        versionName = "0.2.1"
+        buildConfigField("String", "DEFAULT_SERVER", "\"$weweServer\"")
         manifestPlaceholders["inviteHost"] = weweHost
     }
 

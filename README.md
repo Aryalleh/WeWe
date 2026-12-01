@@ -109,31 +109,42 @@ keystore before publishing to the Play Store.
 
 ### Invite links open the app
 
-The app's default server is **https://wewe.aryalleh.ir** (set once as
-`weweHost` in `android/app/build.gradle.kts`). Invite links like
-`https://wewe.aryalleh.ir/r/movie-night` open WeWe directly via Android App
-Links. The app asks you to pick your copy of the movie, then joins the room
+The app's default server is **https://wewe.aryalleh.ir:8443** (set as
+`weweServer` in `android/app/build.gradle.kts`). Invite links like
+`https://wewe.aryalleh.ir:8443/r/movie-night` open WeWe directly via Android
+App Links. The app asks you to pick your copy of the movie, then joins the room
 automatically. For this to work:
 
-1. **Deploy the server at `https://wewe.aryalleh.ir`** (HTTPS, valid
-   certificate, no redirects). It serves
-   `/.well-known/assetlinks.json` with the release key's fingerprint;
-   Android checks that file when the app is installed.
-2. **Sign release builds with the WeWe release key.** Put
+1. **Run the server on port 8443 with HTTPS:**
+   ```bash
+   PORT=8443 \
+   TLS_CERT=/etc/letsencrypt/live/wewe.aryalleh.ir/fullchain.pem \
+   TLS_KEY=/etc/letsencrypt/live/wewe.aryalleh.ir/privkey.pem \
+   npm start
+   ```
+   (Or run plain HTTP behind a reverse proxy that terminates TLS on 8443.)
+2. **Serve `assetlinks.json` on port 443 too.** Android verifies App Links
+   only at `https://wewe.aryalleh.ir/.well-known/assetlinks.json` (default
+   port, valid certificate, no redirects), even though the app uses 8443.
+   Either run a second copy of the server on 443, or have whatever already
+   serves 443 return the same JSON (`curl https://wewe.aryalleh.ir:8443/.well-known/assetlinks.json`
+   shows it). Without this, links open the room page, and its *Open in WeWe
+   app* button still launches the app.
+3. **Sign release builds with the WeWe release key.** Put
    `wewe-release.jks` and `keystore.properties` in `android/` (both are
    gitignored), or for CI add repository secrets `WEWE_KEYSTORE_BASE64`
    (`base64 -w0 wewe-release.jks`) and `WEWE_KEYSTORE_PASSWORD`. **Back
    the key up.** If it's lost, existing installs can't be updated. If you
    ever change it, set `ANDROID_CERT_SHA256` on the server to the new
    fingerprint.
-3. Optional: copy the APK to `public/wewe.apk`. The server then offers
+4. Optional: copy the APK to `public/wewe.apk`. The server then offers
    it at `/wewe.apk`, and Android visitors to a room page see *Open in WeWe
    app* / *Download the Android app*.
 
 Check verification on a phone with
 `adb shell pm get-app-links app.wewe` (it should say `verified`).
 
-**Server address in the app:** defaults to `https://wewe.aryalleh.ir`. For
+**Server address in the app:** defaults to `https://wewe.aryalleh.ir:8443`. For
 local testing, change it in the join dialog: the emulator reaches your
 computer at `http://10.0.2.2:3000`. A phone on the same Wi-Fi uses your computer's
 LAN IP, e.g. `192.168.1.20:3000`. Over the internet, use your hosted HTTPS

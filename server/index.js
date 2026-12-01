@@ -1,6 +1,7 @@
 'use strict';
 
 const http = require('http');
+const https = require('https');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -104,7 +105,15 @@ function serveStatic(req, res) {
   });
 }
 
-const server = http.createServer(serveStatic);
+// HTTPS directly in Node: set TLS_CERT and TLS_KEY to PEM file paths (e.g. from Let's Encrypt:
+// /etc/letsencrypt/live/<domain>/fullchain.pem and privkey.pem). Without them, plain HTTP
+// (use that behind a reverse proxy that terminates TLS).
+const TLS_CERT = process.env.TLS_CERT;
+const TLS_KEY = process.env.TLS_KEY;
+const server =
+  TLS_CERT && TLS_KEY
+    ? https.createServer({ cert: fs.readFileSync(TLS_CERT), key: fs.readFileSync(TLS_KEY) }, serveStatic)
+    : http.createServer(serveStatic);
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 64 * 1024 });
 
 /** @type {Map<string, Room>} */
@@ -269,7 +278,7 @@ const heartbeat = setInterval(() => {
 wss.on('close', () => clearInterval(heartbeat));
 
 server.listen(PORT, HOST, () => {
-  console.log(`WeWe listening on http://localhost:${PORT}`);
+  console.log(`WeWe listening on ${TLS_CERT && TLS_KEY ? 'https' : 'http'}://${HOST}:${server.address().port}`);
 });
 
 module.exports = { server, wss, rooms };
