@@ -1,0 +1,523 @@
+/* WeWe client: local playback that follows the room's shared timeline. */
+(() => {
+  'use strict';
+  const { ClockSync, expectedPosition, correction, formatTime, srtToVtt } = window.SyncCore;
+
+  const $ = (id) => document.getElementById(id);
+  const video = $('video');
+
+  // ---------- App state ----------
+  const app = {
+    ws: null,
+    myId: null,
+    roomId: null,
+    name: null,
+    state: null, // room playback state from server
+    members: [],
+    myFile: null, // { name, size, duration, fingerprint }
+    clock: new ClockSync(),
+    seekingUntil: 0, // ignore drift checks briefly after a hard seek
+    startTimer: null,
+    bufferingTimer: null,
+    reportedBuffering: false,
+    reconnectDelay: 500,
+    userSeeking: false,
+    blocked: false, // autoplay blocked by browser
+  };
+
+  // ---------- Landing ----------
+  const params = new URLSearchParams(location.search);
+  const pathRoom = location.pathname.startsWith('/r/') ? decodeURIComponent(location.pathname.slice(3)) : '';
+  $('roomInput').value = pathRoom || params.get('room') || '';
+  try { $('nameInput').value = localStorage.getItem('wewe:name') || ''; } catch {}
+
+  function randomRoom() {
+    const words = ['popcorn', 'velvet', 'reel', 'matinee', 'cinema', 'starlit', 'encore', 'nacho', 'sofa', 'midnight'];
+    const w = words[Math.floor(Math.random() * words.length)];
+    return `${w}-${Math.random().toString(36).slice(2, 7)}`;
+  }
+
+  $('joinBtn').addEventListener('click', join);
+  for (const id of ['nameInput', 'roomInput']) {
+    $(id).addEventListener('keydown', (e) => e.key === 'Enter' && join());
+  }
+
+  function join() {
+    const name = $('nameInput').value.trim() || 'Guest';
+    let room = $('roomInput').value.trim().toLowerCase().replace(/[^a-z0-9-]/g, '-');
+    if (room.length < 3) room = randomRoom();
+    try { localStorage.setItem('wewe:name', name); } catch {}
+    app.name = name;
+    app.roomId = room;
+    history.replaceState(null, '', `/r/${encodeURIComponent(room)}`);
+    $('roomName').textContent = room;
+    $('landing').classList.add('hidden');
+    $('roomScreen').classList.remove('hidden');
+    connect();
+  }
+
+  // ---------- Networking ----------
+  function connect() {
+    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    const ws = new WebSocket(`${proto}://${location.host}/ws`);
+    app.ws = ws;
+    setConn('Connecting…', 'warn');
+
+    ws.addEventListener('open', () => {
+      app.reconnectDelay = 500;
+      // Burst of pings for fast clock calibration, then keep sampling.
+      for (let i = 0; i < 8; i++) setTimeout(ping, i * 120);
+      send({ t: 'join', room: app.roomId, name: app.name });
+    });
+    ws.addEventListener('message', (e) => {
+      let msg;
+      try { msg = JSON.parse(e.data); } catch { return; }
+      handle(msg);
+    });
+    ws.addEventListener('close', () => {
+      if (app.ws !== ws) return;
+      setConn('Disconnected. Reconnecting…', 'bad');
+      setTimeout(connect, app.reconnectDelay);
+      app.reconnectDelay = Math.min(app.reconnectDelay * 2, 8000);
+    });
+  }
+
+  function send(msg) {
+    if (app.ws && app.ws.readyState === WebSocket.OPEN) app.ws.send(JSON.stringify(msg));
+  }
+
+  function ping() {
+    send({ t: 'ping', c: Date.now() });
+  }
+  setInterval(ping, 3000);
+
+  function setConn(text, cls) {
+    const el = $('connStatus');
+    el.textContent = text;
+    el.className = `small ${cls || ''}`;
+  }
+
+  function handle(msg) {
+    switch (msg.t) {
+      case 'pong': {
+        app.clock.addSample(msg.c, msg.s, Date.now());
+        updateConnLabel();
+        break;
+      }
+      case 'welcome': {
+        app.myId = msg.id;
+        setMembers(msg.members);
+        applyState(msg.state);
+        // Re-announce the local file after a reconnect.
+        if (app.myFile) {
+          send({ t: 'file', file: app.myFile });
+          send({ t: 'ready', ready: true });
+        }
+        addChat({ system: true, text: `You joined "${msg.room}". Share the invite link with your people.` });
+        break;
+      }
+      case 'state': {
+        applyState(msg.state);
+        if (msg.by && msg.reason) {
+          if (msg.reason === 'buffering') showBanner(`⏳ Waiting for ${msg.waitingOn?.join(', ') || msg.by}…`);
+          else if (msg.reason === 'resumed') showBanner('▶ Everyone caught up. Resuming', 1800);
+          else showBanner(`${msg.by} ${msg.reason}${msg.reason === 'seeked' ? ` to ${formatTime(msg.state.position)}` : ''}`, 1800);
+        }
+        break;
+      }
+      case 'members':
+        setMembers(msg.members);
+        break;
+      case 'chat':
+        addChat(msg);
+        break;
+      case 'reaction':
+        floatReaction(msg.emoji, msg.from);
+        break;
+      case 'error':
+        setConn(msg.error, 'bad');
+        break;
+    }
+  }
+
+  function updateConnLabel() {
+    const c = app.clock;
+    if (!c.calibrated) return setConn('Syncing clocks…', 'warn');
+    const quality = c.rtt < 150 ? 'ok' : c.rtt < 400 ? 'warn' : 'bad';
+    setConn(`● Connected · latency ${Math.round(c.rtt)} ms`, quality);
+  }
+
+  // ---------- Applying the shared timeline ----------
+  const serverNow = () => app.clock.serverNow(Date.now());
+
+  function applyState(state) {
+    if (!state) return;
+    if (app.state && state.version < app.state.version) return; // stale
+    app.state = state;
+    $('rate').value = String(state.rate || 1);
+    clearTimeout(app.startTimer);
+    if (!hasVideo()) return renderControls();
+
+    const target = expectedPosition(state, serverNow());
+    if (!state.playing) {
+      video.pause();
+      if (Math.abs(video.currentTime - target) > 0.05) hardSeek(target);
+    } else {
+      const wait = state.at - serverNow();
+      if (wait > 0) {
+        // Scheduled start: park on the start frame, then begin together.
+        video.pause();
+        if (Math.abs(video.currentTime - state.position) > 0.05) hardSeek(state.position);
+        app.startTimer = setTimeout(() => startPlayback(), wait);
+      } else {
+        if (Math.abs(video.currentTime - target) > 0.25) hardSeek(target);
+        startPlayback();
+      }
+    }
+    renderControls();
+  }
+
+  function startPlayback() {
+    if (!app.state?.playing || !hasVideo()) return;
+    video.playbackRate = app.state.rate || 1;
+    const p = video.play();
+    if (p && p.catch) {
+      p.then(() => {
+        app.blocked = false;
+        $('unlockOverlay').classList.add('hidden');
+      }).catch((err) => {
+        if (err && err.name === 'NotAllowedError') {
+          app.blocked = true;
+          $('unlockOverlay').classList.remove('hidden');
+        }
+      });
+    }
+  }
+
+  function hardSeek(t) {
+    const dur = video.duration;
+    if (Number.isFinite(dur) && t > dur) t = dur;
+    app.seekingUntil = performance.now() + 1500;
+    video.currentTime = Math.max(0, t);
+  }
+
+  video.addEventListener('seeked', () => {
+    app.seekingUntil = performance.now() + 300;
+  });
+
+  // Drift correction loop: keeps local playback glued to the shared timeline.
+  setInterval(() => {
+    const s = app.state;
+    if (!s || !hasVideo() || app.userSeeking) return;
+    const now = serverNow();
+    let target = expectedPosition(s, now);
+    const dur = video.duration;
+    if (Number.isFinite(dur)) target = Math.min(target, dur);
+    const drift = video.currentTime - target;
+    showDrift(s.playing && now >= s.at ? drift : null);
+
+    if (!s.playing) {
+      if (!video.paused) video.pause();
+      // Line up on the same frame while paused.
+      if (Math.abs(drift) > 0.05 && !video.seeking && performance.now() >= app.seekingUntil) hardSeek(target);
+      return;
+    }
+    if (now < s.at) return; // waiting for scheduled start
+    if (performance.now() < app.seekingUntil || video.seeking) return;
+    if (Number.isFinite(dur) && target >= dur) return; // movie over
+
+    if (video.paused && !app.blocked && !video.ended) startPlayback();
+
+    const base = s.rate || 1;
+    const c = correction(drift, base);
+    if (c.action === 'seek') {
+      // Seek slightly ahead to compensate for seek latency.
+      hardSeek(target + 0.1);
+      video.playbackRate = base;
+    } else if (Math.abs(video.playbackRate - c.rate) > 0.001) {
+      video.playbackRate = c.rate;
+    }
+  }, 250);
+
+  function showDrift(drift) {
+    const el = $('syncInfo');
+    if (drift == null) return (el.textContent = '');
+    const ms = Math.round(drift * 1000);
+    const abs = Math.abs(ms);
+    el.textContent = abs < 60 ? '● in sync' : `${ms > 0 ? '+' : ''}${ms} ms`;
+    el.className = `small ${abs < 60 ? 'ok' : abs < 400 ? 'warn' : 'bad'}`;
+  }
+
+  // Local stall detection: if *my* playback stalls, pause the room for everyone.
+  video.addEventListener('waiting', () => {
+    clearTimeout(app.bufferingTimer);
+    app.bufferingTimer = setTimeout(() => {
+      if (app.state?.playing && (video.readyState < 3) && !app.reportedBuffering) {
+        app.reportedBuffering = true;
+        send({ t: 'buffering', buffering: true });
+      }
+    }, 900);
+  });
+  const recovered = () => {
+    clearTimeout(app.bufferingTimer);
+    if (app.reportedBuffering) {
+      app.reportedBuffering = false;
+      send({ t: 'buffering', buffering: false });
+    }
+  };
+  video.addEventListener('canplay', recovered);
+  video.addEventListener('playing', recovered);
+
+  // ---------- Local file handling ----------
+  const hasVideo = () => !!video.src && video.readyState >= 1;
+
+  $('fileInput').addEventListener('change', (e) => {
+    const f = e.target.files[0];
+    if (f) loadFile(f);
+    e.target.value = '';
+  });
+  $('changeFile').addEventListener('click', () => $('fileInput').click());
+
+  const overlay = $('fileOverlay');
+  overlay.addEventListener('dragover', (e) => { e.preventDefault(); overlay.classList.add('dragging'); });
+  overlay.addEventListener('dragleave', () => overlay.classList.remove('dragging'));
+  overlay.addEventListener('drop', (e) => {
+    e.preventDefault();
+    overlay.classList.remove('dragging');
+    const f = e.dataTransfer.files[0];
+    if (f) loadFile(f);
+  });
+
+  async function loadFile(file) {
+    if (video.src) URL.revokeObjectURL(video.src);
+    video.src = URL.createObjectURL(file);
+    send({ t: 'ready', ready: false });
+    showBanner(`Loading ${file.name}…`);
+
+    const meta = await new Promise((resolve) => {
+      const ok = () => { cleanup(); resolve(true); };
+      const fail = () => { cleanup(); resolve(false); };
+      const cleanup = () => { video.removeEventListener('loadedmetadata', ok); video.removeEventListener('error', fail); };
+      video.addEventListener('loadedmetadata', ok);
+      video.addEventListener('error', fail);
+    });
+    if (!meta) {
+      showBanner(`⚠ Your browser can't play this file. Try MP4 (H.264/AAC) or WebM.`, 6000);
+      overlay.classList.remove('hidden');
+      return;
+    }
+    overlay.classList.add('hidden');
+    const fingerprint = await fingerprintFile(file);
+    app.myFile = { name: file.name, size: file.size, duration: video.duration, fingerprint };
+    send({ t: 'file', file: app.myFile });
+    send({ t: 'ready', ready: true });
+    showBanner(`✓ ${file.name} ready`, 1800);
+    applyState(app.state);
+  }
+
+  // Identify the file without reading all of it: size + head + tail.
+  async function fingerprintFile(file) {
+    const CHUNK = 2 * 1024 * 1024;
+    const head = await file.slice(0, CHUNK).arrayBuffer();
+    const tail = await file.slice(Math.max(0, file.size - CHUNK)).arrayBuffer();
+    const sizeBytes = new TextEncoder().encode(String(file.size));
+    const all = new Uint8Array(sizeBytes.length + head.byteLength + tail.byteLength);
+    all.set(sizeBytes, 0);
+    all.set(new Uint8Array(head), sizeBytes.length);
+    all.set(new Uint8Array(tail), sizeBytes.length + head.byteLength);
+    if (window.crypto?.subtle) {
+      const digest = await crypto.subtle.digest('SHA-256', all);
+      return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+    }
+    // Non-secure context (plain http on LAN IP): FNV-1a fallback.
+    let h = 0x811c9dc5;
+    for (let i = 0; i < all.length; i++) { h ^= all[i]; h = Math.imul(h, 0x01000193); }
+    return 'fnv-' + (h >>> 0).toString(16);
+  }
+
+  // Subtitles
+  $('subInput').addEventListener('change', async (e) => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    if (!f) return;
+    let text = await f.text();
+    if (!/^﻿?WEBVTT/.test(text)) text = srtToVtt(text);
+    for (const t of video.querySelectorAll('track')) { URL.revokeObjectURL(t.src); t.remove(); }
+    const track = document.createElement('track');
+    track.kind = 'subtitles';
+    track.label = f.name;
+    track.default = true;
+    track.src = URL.createObjectURL(new Blob([text], { type: 'text/vtt' }));
+    video.appendChild(track);
+    track.track.mode = 'showing';
+    showBanner(`Subtitles loaded: ${f.name}`, 1800);
+  });
+
+  // ---------- Controls (these send intents to the server, they don't play locally) ----------
+  const currentPos = () => (app.state ? expectedPosition(app.state, serverNow()) : 0);
+
+  function togglePlay() {
+    if (!app.state) return;
+    if (!app.myFile) return showBanner('Pick your movie file first', 2000);
+    if (app.state.playing) send({ t: 'control', action: 'pause', position: video.currentTime });
+    else send({ t: 'control', action: 'play' });
+  }
+  function seekTo(t) {
+    const dur = video.duration || 0;
+    send({ t: 'control', action: 'seek', position: Math.max(0, Math.min(t, dur || t)) });
+  }
+
+  $('playBtn').addEventListener('click', togglePlay);
+  video.addEventListener('click', togglePlay);
+  video.addEventListener('dblclick', toggleFullscreen);
+  $('back10').addEventListener('click', () => seekTo(currentPos() - 10));
+  $('fwd10').addEventListener('click', () => seekTo(currentPos() + 10));
+  $('rate').addEventListener('change', (e) => send({ t: 'control', action: 'rate', rate: Number(e.target.value) }));
+  $('volume').addEventListener('input', (e) => { video.volume = Number(e.target.value); video.muted = false; });
+  $('fsBtn').addEventListener('click', toggleFullscreen);
+
+  const seek = $('seek');
+  seek.addEventListener('input', () => {
+    app.userSeeking = true;
+    const dur = video.duration || 0;
+    $('time').textContent = `${formatTime((seek.value / 1000) * dur)} / ${formatTime(dur)}`;
+  });
+  seek.addEventListener('change', () => {
+    app.userSeeking = false;
+    seekTo((seek.value / 1000) * (video.duration || 0));
+  });
+
+  $('unlockBtn').addEventListener('click', () => {
+    app.blocked = false;
+    $('unlockOverlay').classList.add('hidden');
+    applyState(app.state);
+  });
+
+  function toggleFullscreen() {
+    const el = $('playerWrap');
+    if (document.fullscreenElement) document.exitFullscreen();
+    else el.requestFullscreen?.();
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if ($('roomScreen').classList.contains('hidden')) return;
+    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName) && document.activeElement.type !== 'range') return;
+    if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); seekTo(currentPos() - 10); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); seekTo(currentPos() + 10); }
+    else if (e.key === 'f') toggleFullscreen();
+    else if (e.key === 'm') video.muted = !video.muted;
+  });
+
+  function renderControls() {
+    const playing = !!app.state?.playing;
+    $('playBtn').textContent = playing ? '❚❚' : '▶';
+    const dur = video.duration;
+    const pos = hasVideo() ? video.currentTime : currentPos();
+    if (!app.userSeeking) {
+      $('time').textContent = `${formatTime(pos)} / ${formatTime(dur)}`;
+      seek.value = Number.isFinite(dur) && dur > 0 ? String(Math.round((pos / dur) * 1000)) : '0';
+    }
+  }
+  setInterval(renderControls, 250);
+
+  // Auto-hide controls while watching.
+  let idleTimer;
+  const wrap = $('playerWrap');
+  const wake = () => {
+    wrap.classList.remove('idle');
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => app.state?.playing && wrap.classList.add('idle'), 2500);
+  };
+  wrap.addEventListener('mousemove', wake);
+  wrap.addEventListener('touchstart', wake, { passive: true });
+
+  // ---------- Members ----------
+  function setMembers(list) {
+    app.members = list;
+    const ul = $('members');
+    ul.innerHTML = '';
+    const mine = app.myFile;
+    for (const m of list) {
+      const li = document.createElement('li');
+      const isMe = m.id === app.myId;
+      let status;
+      if (!m.file) status = '<span class="warn">○ no file yet</span>';
+      else if (isMe || !mine) status = `<span class="${m.ready ? 'ok' : 'warn'}">● ${m.ready ? 'ready' : 'loading'}</span>`;
+      else if (m.file.fingerprint === mine.fingerprint) status = '<span class="ok">✓ same file</span>';
+      else if (Math.abs(m.file.duration - mine.duration) < 2) status = '<span class="ok">≈ same length (different copy, OK)</span>';
+      else status = `<span class="bad">⚠ different movie? (${formatTime(m.file.duration)})</span>`;
+      if (m.buffering) status += ' <span class="warn">· buffering</span>';
+      li.innerHTML = `
+        <div class="name"></div>
+        <div class="small">${status}</div>
+        ${m.file ? '<div class="file"></div>' : ''}`;
+      li.querySelector('.name').textContent = m.name;
+      if (isMe) li.querySelector('.name').insertAdjacentHTML('beforeend', ' <span class="me">(you)</span>');
+      if (m.file) li.querySelector('.file').textContent = m.file.name;
+      ul.appendChild(li);
+    }
+  }
+
+  // ---------- Chat & reactions ----------
+  function addChat(msg) {
+    const chat = $('chat');
+    const div = document.createElement('div');
+    if (msg.system) {
+      div.className = 'sys';
+      div.textContent = msg.text;
+    } else {
+      div.className = 'msg';
+      const b = document.createElement('b');
+      b.textContent = msg.from + ': ';
+      div.append(b, document.createTextNode(msg.text));
+    }
+    const atBottom = chat.scrollTop + chat.clientHeight >= chat.scrollHeight - 20;
+    chat.appendChild(div);
+    if (atBottom) chat.scrollTop = chat.scrollHeight;
+  }
+
+  $('chatForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = $('chatInput');
+    const text = input.value.trim();
+    if (text) send({ t: 'chat', text });
+    input.value = '';
+  });
+
+  for (const btn of document.querySelectorAll('[data-emoji]')) {
+    btn.addEventListener('click', () => send({ t: 'reaction', emoji: btn.dataset.emoji }));
+  }
+
+  function floatReaction(emoji, from) {
+    const el = document.createElement('div');
+    el.className = 'float';
+    el.style.left = `${10 + Math.random() * 80}%`;
+    el.textContent = emoji;
+    const small = document.createElement('small');
+    small.textContent = from;
+    el.appendChild(small);
+    $('reactions').appendChild(el);
+    setTimeout(() => el.remove(), 2700);
+  }
+
+  // ---------- Misc UI ----------
+  let bannerTimer;
+  function showBanner(text, ms) {
+    const b = $('banner');
+    b.textContent = text;
+    b.classList.remove('hidden');
+    clearTimeout(bannerTimer);
+    if (ms) bannerTimer = setTimeout(() => b.classList.add('hidden'), ms);
+  }
+
+  $('copyLink').addEventListener('click', async () => {
+    const link = `${location.origin}/r/${encodeURIComponent(app.roomId)}`;
+    try {
+      await navigator.clipboard.writeText(link);
+      showBanner('Invite link copied', 1500);
+    } catch {
+      prompt('Copy this invite link:', link);
+    }
+  });
+})();

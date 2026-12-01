@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>WeWe — watch together</title>
+  <link rel="stylesheet" href="/style.css" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍿</text></svg>" />
+</head>
+<body>
+  <!-- Landing -->
+  <section id="landing" class="screen">
+    <div class="card">
+      <h1>🍿 WeWe</h1>
+      <p class="tagline">Watch movies together, in perfect sync, over any connection.
+        Everyone plays their own copy of the movie, so no streaming and no buffering.</p>
+      <label>Your name
+        <input id="nameInput" maxlength="40" placeholder="e.g. Sam" autocomplete="nickname" />
+      </label>
+      <label>Room code
+        <input id="roomInput" maxlength="40" placeholder="leave empty to create a new room" />
+      </label>
+      <button id="joinBtn" class="primary">Join room</button>
+      <ol class="how">
+        <li>Each person downloads the same movie file to their own device.</li>
+        <li>Join the same room and pick your local file.</li>
+        <li>Press play. Everyone stays in sync automatically.</li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- Room -->
+  <section id="roomScreen" class="screen hidden">
+    <main id="stage">
+      <div id="playerWrap">
+        <video id="video" playsinline preload="auto"></video>
+
+        <div id="fileOverlay" class="overlay">
+          <div class="drop">
+            <div class="big">🎬</div>
+            <p><strong>Pick your copy of the movie</strong></p>
+            <p class="muted">It stays on your device. Nothing is uploaded.</p>
+            <label class="primary filebtn">Choose video file
+              <input id="fileInput" type="file" accept="video/*,.mkv,.mp4,.webm,.mov,.m4v" hidden />
+            </label>
+            <p class="muted small">…or drag and drop it here</p>
+          </div>
+        </div>
+
+        <div id="unlockOverlay" class="overlay hidden">
+          <button id="unlockBtn" class="primary">▶ Click to join playback</button>
+        </div>
+
+        <div id="banner" class="banner hidden"></div>
+        <div id="reactions"></div>
+
+        <div id="controls">
+          <input id="seek" type="range" min="0" max="1000" value="0" step="1" />
+          <div class="row">
+            <button id="playBtn" title="Play / pause (space)">▶</button>
+            <button id="back10" title="Back 10s (←)">⟲10</button>
+            <button id="fwd10" title="Forward 10s (→)">10⟳</button>
+            <span id="time">0:00 / 0:00</span>
+            <span class="spacer"></span>
+            <span id="syncInfo" class="muted small" title="Drift from the shared timeline"></span>
+            <input id="volume" type="range" min="0" max="1" step="0.05" value="1" title="Volume" />
+            <select id="rate" title="Playback speed">
+              <option value="0.5">0.5×</option>
+              <option value="0.75">0.75×</option>
+              <option value="1" selected>1×</option>
+              <option value="1.25">1.25×</option>
+              <option value="1.5">1.5×</option>
+              <option value="2">2×</option>
+            </select>
+            <label class="iconbtn" title="Load subtitles (.srt / .vtt)">CC
+              <input id="subInput" type="file" accept=".srt,.vtt" hidden />
+            </label>
+            <button id="changeFile" title="Pick a different file">📁</button>
+            <button id="fsBtn" title="Fullscreen (f)">⛶</button>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <aside id="sidebar">
+      <header>
+        <div>
+          <div class="muted small">Room</div>
+          <div id="roomName" class="room-name"></div>
+        </div>
+        <button id="copyLink" title="Copy invite link">🔗 Invite</button>
+      </header>
+      <div id="connStatus" class="small"></div>
+
+      <h3>Watching</h3>
+      <ul id="members"></ul>
+
+      <h3>Chat</h3>
+      <div id="chat"></div>
+      <div class="emoji-row">
+        <button data-emoji="😂">😂</button>
+        <button data-emoji="😍">😍</button>
+        <button data-emoji="😱">😱</button>
+        <button data-emoji="😭">😭</button>
+        <button data-emoji="❤️">❤️</button>
+        <button data-emoji="👏">👏</button>
+      </div>
+      <form id="chatForm">
+        <input id="chatInput" maxlength="500" placeholder="Say something…" autocomplete="off" />
+      </form>
+    </aside>
+  </section>
+
+  <script src="/sync-core.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
