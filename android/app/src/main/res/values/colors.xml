@@ -1,0 +1,11 @@
+<resources>
+    <color name="accent">#FF5C8A</color>
+    <color name="bg">#0F0F14</color>
+    <color name="panel">#17171F</color>
+    <color name="panel2">#20202B</color>
+    <color name="text">#ECECF1</color>
+    <color name="muted">#9A9AAB</color>
+    <color name="ok">#4ADE80</color>
+    <color name="warn">#FBBF24</color>
+    <color name="bad">#F87171</color>
+</resources>

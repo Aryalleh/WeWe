@@ -64,7 +64,55 @@ internet. Any Node host works (Fly.io, Render, Railway, a VPS). Serve it over
 automatically. The server only relays small JSON messages, so the smallest
 instance is plenty.
 
-## File formats
+## Android app
+
+`android/` is a native Kotlin player built on
+[Media3 / ExoPlayer](https://developer.android.com/media/media3) with
+Watch Together built in. Android and web users can be in the same room.
+
+**Player**
+- Video library grouped by folder, with thumbnails and resume progress, plus
+  *Open file* and "Open with WeWe" from any file manager
+- Full-screen gestures: swipe left side for brightness, right side for
+  volume, sideways to seek; double-tap the left/right edge for ±10 s, the
+  middle to play/pause; pinch to crop or fit
+- Screen lock, aspect ratio (fit / crop / stretch), rotate, auto-orientation
+  from the video's shape, playback speed, audio and subtitle track picker,
+  external subtitles (.srt / .vtt / .ass), resume where you left off
+- Plays far more formats than browsers: MKV, MP4, WebM, AVI, multi-audio,
+  embedded subtitles
+
+**Watch Together** (👥 button in the player)
+- Enter your name, a room code (empty creates one) and the server address.
+  Share the invite with the share button.
+- Same sync engine as the web client (`sync/SyncCore.kt` mirrors
+  `public/sync-core.js`): NTP-style clock sync, scheduled starts,
+  speed-nudge drift correction, auto-pause when someone stalls, and the same
+  file fingerprint, so a phone and a laptop recognise the same movie.
+- Side panel with who's watching (and whether they have the same file),
+  chat and emoji reactions.
+
+### Build
+
+Needs JDK 17+ and the Android SDK (Android Studio includes both):
+
+```bash
+cd android
+./gradlew assembleDebug          # app/build/outputs/apk/debug/app-debug.apk
+./gradlew testDebugUnitTest      # sync logic unit tests
+```
+
+Or open `android/` in Android Studio and press Run. CI also builds the APK
+on every push (Actions → CI → artifact `wewe-android-apk`). The release
+build is signed with the debug key so it installs as-is. Use your own
+keystore before publishing to the Play Store.
+
+**Server address in the app:** the Android emulator reaches your computer
+at `http://10.0.2.2:3000`. A phone on the same Wi-Fi uses your computer's
+LAN IP, e.g. `192.168.1.20:3000`. Over the internet, use your hosted HTTPS
+address.
+
+## File formats (web)
 
 Playback uses the browser's own decoder. **MP4 (H.264 + AAC)** and **WebM**
 work everywhere. MKV works in Chrome/Edge if the codecs inside are supported.
@@ -81,4 +129,9 @@ public/sync-core.js  Clock sync + drift math (shared with tests)
 public/app.js        Browser client
 public/index.html, style.css
 test/                node:test unit tests
+android/             Android app (Kotlin, Media3)
+  app/src/main/java/app/wewe/
+    library/         Video library
+    player/          Player screen, gestures, Watch Together panel
+    sync/            Sync engine + WebSocket client
 ```

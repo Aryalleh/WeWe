@@ -1,0 +1,18 @@
+<resources>
+    <string name="app_name">WeWe</string>
+    <string name="open_file">Open file</string>
+    <string name="watch_together">Watch together</string>
+    <string name="how_it_works">How Watch Together works</string>
+    <string name="how_it_works_body">1. Everyone downloads the same movie to their own phone or computer.\n\n2. Open the movie, tap the 👥 button and join the same room code.\n\n3. Press play. Everyone stays frame-perfect in sync. The movie plays from your device, so a bad connection only delays play/pause by a moment and never causes buffering.\n\nWorks together with the WeWe web app, so friends on laptops can join too.</string>
+    <string name="permission_needed">Allow access to your videos to browse them here, or use Open file.</string>
+    <string name="grant">Allow</string>
+    <string name="no_videos">No videos found on this device.\nUse Open file to pick one.</string>
+    <string name="join">Join</string>
+    <string name="cancel">Cancel</string>
+    <string name="server">Server address</string>
+    <string name="your_name">Your name</string>
+    <string name="room_code">Room code (empty = new room)</string>
+    <string name="say_something">Say something…</string>
+    <string name="leave">Leave room</string>
+    <string name="invite">Invite</string>
+</resources>

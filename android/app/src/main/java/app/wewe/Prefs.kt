@@ -1,0 +1,37 @@
+package app.wewe
+
+import android.content.Context
+import android.net.Uri
+
+/** Small wrapper around SharedPreferences: join settings and resume positions. */
+class Prefs(context: Context) {
+    private val sp = context.getSharedPreferences("wewe", Context.MODE_PRIVATE)
+
+    var name: String
+        get() = sp.getString("name", "") ?: ""
+        set(v) = sp.edit().putString("name", v).apply()
+
+    var server: String
+        get() = sp.getString("server", "") ?: ""
+        set(v) = sp.edit().putString("server", v).apply()
+
+    var lastRoom: String
+        get() = sp.getString("room", "") ?: ""
+        set(v) = sp.edit().putString("room", v).apply()
+
+    fun resumePosition(uri: Uri): Long = sp.getLong("pos:$uri", 0L)
+
+    /** Stored as a fraction (0..1000) too so the library can draw progress bars. */
+    fun saveResume(uri: Uri, positionMs: Long, durationMs: Long) {
+        val e = sp.edit()
+        if (durationMs > 0 && (positionMs < 5_000 || durationMs - positionMs < 10_000)) {
+            e.remove("pos:$uri").remove("frac:$uri") // barely started or finished
+        } else {
+            e.putLong("pos:$uri", positionMs)
+            if (durationMs > 0) e.putInt("frac:$uri", (positionMs * 1000 / durationMs).toInt())
+        }
+        e.apply()
+    }
+
+    fun progress(uri: Uri): Int = sp.getInt("frac:$uri", 0)
+}
