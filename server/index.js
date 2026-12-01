@@ -11,6 +11,32 @@ const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 
+// Android App Links: lets https://<host>/r/<room> open the WeWe app directly.
+// The fingerprint is the SHA-256 of the APK signing certificate (public, not a secret).
+// Override with ANDROID_CERT_SHA256 (comma-separated) if you sign with a different key.
+const ANDROID_PACKAGE = process.env.ANDROID_PACKAGE || 'app.wewe';
+const ANDROID_CERT_SHA256 = (
+  process.env.ANDROID_CERT_SHA256 ||
+  'D1:CD:42:DB:B9:49:15:FB:27:5E:80:67:9A:4F:D5:CF:7F:FD:FA:5D:6B:5C:EC:89:F7:D7:CD:48:1E:F2:EA:54'
+)
+  .split(',')
+  .map((s) => s.trim().toUpperCase())
+  .filter(Boolean);
+
+const ASSET_LINKS = JSON.stringify([
+  {
+    relation: ['delegate_permission/common.handle_all_urls'],
+    target: {
+      namespace: 'android_app',
+      package_name: ANDROID_PACKAGE,
+      sha256_cert_fingerprints: ANDROID_CERT_SHA256,
+    },
+  },
+]);
+
+// Optional: put the APK at public/wewe.apk (or set APK_PATH) to serve it at /wewe.apk.
+const APK_PATH = process.env.APK_PATH || path.join(PUBLIC_DIR, 'wewe.apk');
+
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -18,6 +44,7 @@ const MIME = {
   '.svg': 'image/svg+xml',
   '.json': 'application/json',
   '.ico': 'image/x-icon',
+  '.apk': 'application/vnd.android.package-archive',
 };
 
 function serveStatic(req, res) {
@@ -26,7 +53,37 @@ function serveStatic(req, res) {
     res.writeHead(200, { 'content-type': 'text/plain' });
     return res.end('ok');
   }
-  let rel = decodeURIComponent(url.pathname);
+  if (url.pathname === '/.well-known/assetlinks.json') {
+    res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'public, max-age=3600' });
+    return res.end(ASSET_LINKS);
+  }
+  if (url.pathname === '/wewe.apk') {
+    return fs.stat(APK_PATH, (err, st) => {
+      if (err) {
+        res.writeHead(404, { 'content-type': 'text/plain' });
+        return res.end('The Android app is not available for download on this server yet.');
+      }
+      res.writeHead(200, {
+        'content-type': MIME['.apk'],
+        'content-length': st.size,
+        'content-disposition': 'attachment; filename="WeWe.apk"',
+      });
+      fs.createReadStream(APK_PATH).pipe(res);
+    });
+  }
+  if (url.pathname === '/app-available') {
+    return fs.stat(APK_PATH, (err) => {
+      res.writeHead(err ? 404 : 204);
+      res.end();
+    });
+  }
+  let rel;
+  try {
+    rel = decodeURIComponent(url.pathname);
+  } catch {
+    res.writeHead(400);
+    return res.end();
+  }
   // Room links like /r/abc123 serve the app shell.
   if (rel === '/' || rel.startsWith('/r/')) rel = '/index.html';
   const file = path.normalize(path.join(PUBLIC_DIR, rel));

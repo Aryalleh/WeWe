@@ -28,8 +28,11 @@ import androidx.recyclerview.widget.RecyclerView
 import app.wewe.Prefs
 import app.wewe.R
 import app.wewe.player.PlayerActivity
+import app.wewe.sync.Invite
 import app.wewe.sync.formatTime
+import app.wewe.sync.parseInvite
 import com.google.android.material.appbar.MaterialToolbar
+import com.google.android.material.snackbar.Snackbar
 import java.util.concurrent.Executors
 
 data class VideoItem(
@@ -50,6 +53,10 @@ class MainActivity : AppCompatActivity() {
     private val adapter = Adapter()
     private var folders: Map<String, List<VideoItem>> = emptyMap()
     private var openFolder: String? = null
+
+    /** Set when the app was opened from an invite link; the next video picked joins this room. */
+    private var pendingInvite: Invite? = null
+    private var inviteBar: Snackbar? = null
 
     private val thumbs = object : LruCache<Long, Bitmap>(24 * 1024 * 1024) {
         override fun sizeOf(key: Long, value: Bitmap) = value.byteCount
@@ -104,6 +111,26 @@ class MainActivity : AppCompatActivity() {
 
         if (ContextCompat.checkSelfPermission(this, videoPermission) == PackageManager.PERMISSION_GRANTED) loadLibrary()
         else requestPermission.launch(videoPermission)
+
+        handleInvite(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleInvite(intent)
+    }
+
+    private fun handleInvite(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_VIEW) return
+        val invite = intent.dataString?.let { parseInvite(it) } ?: return
+        pendingInvite = invite
+        inviteBar?.dismiss()
+        inviteBar = Snackbar.make(
+            findViewById(R.id.list),
+            getString(R.string.invite_pick_movie, invite.room),
+            Snackbar.LENGTH_INDEFINITE,
+        ).setAction(R.string.cancel) { pendingInvite = null }.also { it.show() }
     }
 
     override fun onResume() {
@@ -181,7 +208,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun play(uri: Uri, title: String?) {
-        startActivity(Intent(this, PlayerActivity::class.java).setData(uri).putExtra(PlayerActivity.EXTRA_TITLE, title))
+        val i = Intent(this, PlayerActivity::class.java).setData(uri).putExtra(PlayerActivity.EXTRA_TITLE, title)
+        pendingInvite?.let {
+            i.putExtra(PlayerActivity.EXTRA_JOIN_SERVER, it.server).putExtra(PlayerActivity.EXTRA_JOIN_ROOM, it.room)
+        }
+        pendingInvite = null
+        inviteBar?.dismiss()
+        startActivity(i)
     }
 
     private fun loadThumb(item: VideoItem, into: ImageView) {

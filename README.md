@@ -107,8 +107,35 @@ on every push (Actions → CI → artifact `wewe-android-apk`). The release
 build is signed with the debug key so it installs as-is. Use your own
 keystore before publishing to the Play Store.
 
-**Server address in the app:** the Android emulator reaches your computer
-at `http://10.0.2.2:3000`. A phone on the same Wi-Fi uses your computer's
+### Invite links open the app
+
+The app's default server is **https://wewe.aryalleh.ir** (set once as
+`weweHost` in `android/app/build.gradle.kts`). Invite links like
+`https://wewe.aryalleh.ir/r/movie-night` open WeWe directly via Android App
+Links. The app asks you to pick your copy of the movie, then joins the room
+automatically. For this to work:
+
+1. **Deploy the server at `https://wewe.aryalleh.ir`** (HTTPS, valid
+   certificate, no redirects). It serves
+   `/.well-known/assetlinks.json` with the release key's fingerprint;
+   Android checks that file when the app is installed.
+2. **Sign release builds with the WeWe release key.** Put
+   `wewe-release.jks` and `keystore.properties` in `android/` (both are
+   gitignored), or for CI add repository secrets `WEWE_KEYSTORE_BASE64`
+   (`base64 -w0 wewe-release.jks`) and `WEWE_KEYSTORE_PASSWORD`. **Back
+   the key up.** If it's lost, existing installs can't be updated. If you
+   ever change it, set `ANDROID_CERT_SHA256` on the server to the new
+   fingerprint.
+3. Optional: copy the APK to `public/wewe.apk`. The server then offers
+   it at `/wewe.apk`, and Android visitors to a room page see *Open in WeWe
+   app* / *Download the Android app*.
+
+Check verification on a phone with
+`adb shell pm get-app-links app.wewe` (it should say `verified`).
+
+**Server address in the app:** defaults to `https://wewe.aryalleh.ir`. For
+local testing, change it in the join dialog: the emulator reaches your
+computer at `http://10.0.2.2:3000`. A phone on the same Wi-Fi uses your computer's
 LAN IP, e.g. `192.168.1.20:3000`. Over the internet, use your hosted HTTPS
 address.
 

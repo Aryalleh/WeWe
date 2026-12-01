@@ -118,6 +118,23 @@ object ServerUrl {
     fun invite(input: String, room: String): String = base(input) + "/r/" + room
 }
 
+/** A parsed invite link: which server and room to join. */
+data class Invite(val server: String, val room: String)
+
+/**
+ * Parses invite links like `https://wewe.aryalleh.ir/r/movie-night` (or `?room=movie-night`).
+ * Returns null for anything that isn't an invite.
+ */
+fun parseInvite(link: String): Invite? {
+    val m = Regex("""^(https?)://([^/?#]+)(/[^?#]*)?(\?[^#]*)?""").find(link.trim()) ?: return null
+    val (scheme, host, path, query) = m.destructured
+    val raw = Regex("""^/r/([^/]+)""").find(path)?.groupValues?.get(1)
+        ?: Regex("""[?&]room=([^&]+)""").find(query)?.groupValues?.get(1)
+        ?: return null
+    val room = normalizeRoomId(java.net.URLDecoder.decode(raw, "UTF-8")) ?: return null
+    return Invite("$scheme://$host", room)
+}
+
 /**
  * File fingerprint compatible with the web client:
  * SHA-256( utf8(size) || first 2 MiB || last 2 MiB ).

@@ -31,6 +31,20 @@
   $('roomInput').value = pathRoom || params.get('room') || '';
   try { $('nameInput').value = localStorage.getItem('wewe:name') || ''; } catch {}
 
+  // On Android, offer to continue in the app. If App Links are verified, tapping the
+  // invite link already opened the app; this covers browsers that didn't hand it off.
+  if (/Android/i.test(navigator.userAgent)) {
+    $('androidBox').classList.remove('hidden');
+    $('openApp').addEventListener('click', (e) => {
+      e.preventDefault();
+      const room = $('roomInput').value.trim().toLowerCase().replace(/[^a-z0-9-]/g, '-');
+      const path = room.length >= 3 ? `/r/${encodeURIComponent(room)}` : '/';
+      const fallback = encodeURIComponent(location.origin + '/wewe.apk');
+      location.href = `intent://${location.host}${path}#Intent;scheme=https;package=app.wewe;S.browser_fallback_url=${fallback};end`;
+    });
+    fetch('/app-available').then((r) => r.ok && $('getApp').classList.remove('hidden')).catch(() => {});
+  }
+
   function randomRoom() {
     const words = ['popcorn', 'velvet', 'reel', 'matinee', 'cinema', 'starlit', 'encore', 'nacho', 'sofa', 'midnight'];
     const w = words[Math.floor(Math.random() * words.length)];

@@ -27,7 +27,20 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
+      # Optional: add repository secrets WEWE_KEYSTORE_BASE64 (base64 of wewe-release.jks) and
+      # WEWE_KEYSTORE_PASSWORD so CI builds are signed with the release key and invite links verify.
+      - name: Restore release keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.WEWE_KEYSTORE_BASE64 }}
+        if: env.KEYSTORE_B64 != ''
+        run: |
+          echo "$KEYSTORE_B64" | base64 -d > wewe-release.jks
+          echo "WEWE_KEYSTORE_FILE=wewe-release.jks" >> "$GITHUB_ENV"
       - run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleRelease
+        env:
+          WEWE_KEYSTORE_PASSWORD: ${{ secrets.WEWE_KEYSTORE_PASSWORD }}
+          WEWE_KEY_ALIAS: wewe
+          WEWE_KEY_PASSWORD: ${{ secrets.WEWE_KEYSTORE_PASSWORD }}
       - uses: actions/upload-artifact@v4
         with:
           name: wewe-android-apk

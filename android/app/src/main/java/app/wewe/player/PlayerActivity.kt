@@ -182,7 +182,21 @@ class PlayerActivity : AppCompatActivity(), SyncClient.Listener, PlayerGestures.
         computeFingerprint()
         handler.post(ticker)
         scheduleHide()
+        handleJoinExtras(intent)
     }
+
+    /** Opened from an invite link: join that room right away (asking for a name the first time). */
+    private fun handleJoinExtras(intent: Intent) {
+        val room = intent.getStringExtra(EXTRA_JOIN_ROOM) ?: return
+        val server = intent.getStringExtra(EXTRA_JOIN_SERVER) ?: defaultServer()
+        intent.removeExtra(EXTRA_JOIN_ROOM)
+        if (sync?.room == room && sync?.joined == true) return
+        prefs.lastRoom = room
+        if (prefs.name.isBlank()) showJoinDialog(room, server)
+        else joinRoom(server, room, prefs.name)
+    }
+
+    private fun defaultServer() = prefs.server.ifEmpty { DEFAULT_SERVER }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -200,6 +214,7 @@ class PlayerActivity : AppCompatActivity(), SyncClient.Listener, PlayerGestures.
         sync?.setReady(false)
         computeFingerprint()
         roomState?.let { applyState(it, force = true) }
+        handleJoinExtras(intent)
     }
 
     override fun onStart() {
@@ -663,14 +678,14 @@ class PlayerActivity : AppCompatActivity(), SyncClient.Listener, PlayerGestures.
 
     // ------------------------------------------------------------------ watch together
 
-    private fun showJoinDialog() {
+    private fun showJoinDialog(presetRoom: String? = null, presetServer: String? = null) {
         val view = layoutInflater.inflate(R.layout.dialog_join, null)
         val nameIn = view.findViewById<TextInputEditText>(R.id.inputName)
         val roomIn = view.findViewById<TextInputEditText>(R.id.inputRoom)
         val serverIn = view.findViewById<TextInputEditText>(R.id.inputServer)
         nameIn.setText(prefs.name)
-        roomIn.setText(prefs.lastRoom)
-        serverIn.setText(prefs.server.ifEmpty { DEFAULT_SERVER })
+        roomIn.setText(presetRoom ?: prefs.lastRoom)
+        serverIn.setText(presetServer ?: defaultServer())
         AlertDialog.Builder(this)
             .setTitle(R.string.watch_together)
             .setView(view)
@@ -683,7 +698,7 @@ class PlayerActivity : AppCompatActivity(), SyncClient.Listener, PlayerGestures.
                 }
                 val room = normalizeRoomId(roomIn.text.toString()) ?: randomRoomId()
                 prefs.name = name
-                prefs.server = server
+                prefs.server = if (server.trimEnd('/') == DEFAULT_SERVER) "" else server
                 prefs.lastRoom = room
                 joinRoom(server, room, name)
             }
@@ -975,7 +990,9 @@ class PlayerActivity : AppCompatActivity(), SyncClient.Listener, PlayerGestures.
 
     companion object {
         const val EXTRA_TITLE = "title"
-        /** Android emulator's alias for the host machine. Users enter their real server once; it's remembered. */
-        const val DEFAULT_SERVER = "http://10.0.2.2:3000"
+        const val EXTRA_JOIN_ROOM = "join_room"
+        const val EXTRA_JOIN_SERVER = "join_server"
+        /** The public WeWe server (set in app/build.gradle.kts). */
+        val DEFAULT_SERVER: String = app.wewe.BuildConfig.DEFAULT_SERVER
     }
 }

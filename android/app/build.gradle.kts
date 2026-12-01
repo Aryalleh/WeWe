@@ -1,7 +1,25 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+
+/** The public WeWe server. Invite links on this domain open the app directly. */
+val weweHost = "wewe.aryalleh.ir"
+
+/*
+ * Release signing. App Links only verify when the APK is signed with the key whose
+ * SHA-256 is published at https://$weweHost/.well-known/assetlinks.json, so the key must
+ * stay the same forever. Provide it either as android/keystore.properties (local, gitignored)
+ * or via WEWE_KEYSTORE_* environment variables (CI). Falls back to the debug key.
+ */
+val keystoreProps = Properties().apply {
+    val f = rootProject.file("keystore.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+fun signingValue(prop: String, env: String): String? = keystoreProps.getProperty(prop) ?: System.getenv(env)
+val releaseStoreFile = signingValue("storeFile", "WEWE_KEYSTORE_FILE")
 
 android {
     namespace = "app.wewe"
@@ -11,17 +29,30 @@ android {
         applicationId = "app.wewe"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
+        buildConfigField("String", "DEFAULT_SERVER", "\"https://$weweHost\"")
+        manifestPlaceholders["inviteHost"] = weweHost
+    }
+
+    signingConfigs {
+        if (releaseStoreFile != null) {
+            create("release") {
+                storeFile = rootProject.file(releaseStoreFile)
+                storePassword = signingValue("storePassword", "WEWE_KEYSTORE_PASSWORD")
+                keyAlias = signingValue("keyAlias", "WEWE_KEY_ALIAS")
+                keyPassword = signingValue("keyPassword", "WEWE_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Signed with the debug key so `assembleRelease` produces an installable APK out of the box.
-            // Replace with your own keystore before publishing.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug").also {
+                logger.warn("WeWe: no release keystore configured; signing with the debug key (invite links won't auto-open the app).")
+            }
         }
     }
 

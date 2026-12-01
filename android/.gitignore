@@ -6,3 +6,7 @@ local.properties
 captures/
 .externalNativeBuild/
 .cxx/
+# Signing secrets: never commit
+keystore.properties
+*.jks
+*.keystore

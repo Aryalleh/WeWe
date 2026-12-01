@@ -74,4 +74,14 @@ class SyncCoreTest {
         assertEquals("e566691afeca354c362bcbac551d5932f44ff4e0f083c094020614acad58d432", fp(big))
         assertEquals("e9a7c004d944c0f78626e1d1aa32d47992217accb33eeecf91dda7cf5c0029e5", fp(small))
     }
+
+    @Test
+    fun parsesInviteLinks() {
+        assertEquals(Invite("https://wewe.aryalleh.ir", "movie-night"), parseInvite("https://wewe.aryalleh.ir/r/movie-night"))
+        assertEquals(Invite("https://wewe.aryalleh.ir", "popcorn-ab12c"), parseInvite("https://wewe.aryalleh.ir/r/Popcorn-AB12C?x=1"))
+        assertEquals(Invite("http://192.168.1.5:3000", "sofa"), parseInvite("http://192.168.1.5:3000/?room=sofa"))
+        assertNull(parseInvite("https://wewe.aryalleh.ir/"))
+        assertNull(parseInvite("https://wewe.aryalleh.ir/r/x"))
+        assertNull(parseInvite("not a link"))
+    }
 }
