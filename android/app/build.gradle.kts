@@ -33,8 +33,8 @@ android {
         applicationId = "app.wewe"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "0.5.1"
+        versionCode = 10
+        versionName = "0.5.2"
         buildConfigField("String", "DEFAULT_SERVER", "\"$weweServer\"")
         manifestPlaceholders["inviteHost"] = weweHost
         // WebRTC adds a large native library per CPU type. Phones are ARM; debug adds the emulator's.

@@ -16,12 +16,14 @@
   'use strict';
   const RETRY_MS = 3000;
   const CONNECT_TIMEOUT_MS = 20000;
+  const TALKING_LEVEL = 0.02; // of full scale
+  const TALKING_HOLD_MS = 900; // pauses between words don't count as silence
 
   const KINDS = {
     mic: {
       canReceive: (m) => m.voice,
       // Echo cancellation keeps the movie's own sound out of the call.
-      constraints: { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } },
+      constraints: { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }, // see setNoiseCancelling
       tag: {},
     },
     cam: {
@@ -39,7 +41,7 @@
    * @param {(msg: object) => void} o.send           sends a message to the server
    * @param {(stream: MediaStream | null) => void} o.onChange  mine was turned on (its stream) or off
    * @param {(memberId: string) => void} o.onUnreachable       no connection to this member could be made
-   * @param {(peer: object, track: MediaStreamTrack) => void} o.onTrack  a member's sound or picture arrived
+   * @param {(peer: object, track: MediaStreamTrack, receiver: RTCRtpReceiver) => void} o.onTrack  a member's sound or picture arrived
    * @param {(peer: object) => void} o.onEnd         ...and is gone again
    */
   function createChannel(kind, { send, onChange, onUnreachable, onTrack, onEnd }) {
@@ -165,7 +167,7 @@
     // ---- Receiving ----
     async function answer(from, { sid, sdp }) {
       const peer = createPeer(incoming, from, sid);
-      peer.pc.addEventListener('track', ({ track }) => !peer.closed && onTrack(peer, track));
+      peer.pc.addEventListener('track', ({ track, receiver }) => !peer.closed && onTrack(peer, track, receiver));
       try {
         await setRemote(peer, 'offer', sdp);
         await peer.pc.setLocalDescription();
@@ -200,7 +202,7 @@
       syncOutgoing();
     }
 
-    return { toggle, onSignal, onWelcome, onMembers };
+    return { toggle, isOn: () => !!mine, onSignal, onWelcome, onMembers };
   }
 
   /**
@@ -212,27 +214,66 @@
    *   a picture to show, or null once it's gone; memberId is null for my own camera
    * @param {(memberId: string, kind: 'mic' | 'cam') => void} o.onUnreachable
    * @param {(audio: HTMLAudioElement) => void} o.onBlocked  the browser refused to play a voice
+   * @param {(talking: boolean) => void} o.onTalking  someone else started talking, or everyone stopped
    */
-  function createVoice({ send, onMic, onCam, onVideo, onUnreachable, onBlocked }) {
-    let volume = 1; // of everyone's voices, 0..1
-    const audios = new Set();
+  function createVoice({ send, onMic, onCam, onVideo, onUnreachable, onBlocked, onTalking }) {
+    let volume = 1; // of everyone's voices, 0..3
+    const heard = new Set(); // peers I hear: { audio, receiver, stream, boost }
+    let context = null;
+
+    /** An audio element can't go above 100 %, so louder voices go through a gain node instead. */
+    function applyVolume(peer) {
+      if (volume > 1 && !peer.boost && window.AudioContext) {
+        context ??= new AudioContext();
+        const source = context.createMediaStreamSource(peer.stream);
+        const gain = context.createGain();
+        const limiter = context.createDynamicsCompressor(); // keeps loud words from distorting
+        limiter.threshold.value = -6;
+        limiter.ratio.value = 12;
+        limiter.attack.value = 0.002;
+        source.connect(gain).connect(limiter).connect(context.destination);
+        peer.boost = { source, gain, limiter };
+      }
+      const boosted = volume > 1 && context?.state === 'running' && !!peer.boost;
+      if (peer.boost) peer.boost.gain.gain.value = boosted ? volume : 0;
+      peer.audio.muted = boosted; // it must keep playing for Chrome to feed the gain node
+      peer.audio.volume = Math.min(volume, 1);
+      if (volume > 1 && context?.state === 'suspended') {
+        context.resume().then(() => heard.has(peer) && context.state === 'running' && applyVolume(peer)).catch(() => {});
+      }
+    }
+
+    let talking = false;
+    let lastTalk = -Infinity;
+    setInterval(() => {
+      const now = performance.now();
+      for (const { receiver } of heard) {
+        if (receiver.getSynchronizationSources?.().some((s) => s.audioLevel > TALKING_LEVEL)) lastTalk = now;
+      }
+      const is = heard.size > 0 && now - lastTalk < TALKING_HOLD_MS;
+      if (is !== talking) onTalking((talking = is));
+    }, 100);
+
     const mic = createChannel('mic', {
       send,
       onChange: (stream) => onMic(!!stream),
       onUnreachable: (id) => onUnreachable(id, 'mic'),
-      onTrack(peer, track) {
+      onTrack(peer, track, receiver) {
         const audio = document.createElement('audio');
         audio.autoplay = true;
-        audio.volume = volume;
-        audio.srcObject = new MediaStream([track]);
+        peer.stream = new MediaStream([track]);
+        audio.srcObject = peer.stream;
         document.body.appendChild(audio); // Safari only plays attached elements reliably
         peer.audio = audio;
-        audios.add(audio);
+        peer.receiver = receiver;
+        heard.add(peer);
+        applyVolume(peer);
         audio.play().catch((err) => err.name === 'NotAllowedError' && !peer.closed && onBlocked(audio));
       },
       onEnd(peer) {
         if (!peer.audio) return;
-        audios.delete(peer.audio);
+        heard.delete(peer);
+        if (peer.boost) for (const node of Object.values(peer.boost)) node.disconnect();
         peer.audio.srcObject = null;
         peer.audio.remove();
       },
@@ -253,7 +294,14 @@
       toggleCam: cam.toggle,
       setVolume(v) {
         volume = v;
-        for (const a of audios) a.volume = v;
+        for (const peer of heard) applyVolume(peer);
+      },
+      /** Off lets every word through, along with the noise around me. */
+      setNoiseCancelling(on) {
+        KINDS.mic.constraints.audio.noiseSuppression = on;
+        if (!mic.isOn()) return;
+        mic.toggle(); // off, and on again with the new setting
+        return mic.toggle();
       },
       onSignal(from, data) {
         if (!window.RTCPeerConnection || !data) return;

@@ -4,6 +4,7 @@
 package app.wewe.player
 
 import android.Manifest
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
@@ -25,6 +26,7 @@ import android.view.View
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageButton
@@ -291,6 +293,7 @@ class PlayerActivity : AppCompatActivity(), SyncClient.Listener, PlayerGestures.
     override fun onDestroy() {
         super.onDestroy()
         handler.removeCallbacksAndMessages(null)
+        movieFade?.cancel()
         voice?.close()
         sync?.close()
         if (::player.isInitialized) player.release()
@@ -592,13 +595,33 @@ class PlayerActivity : AppCompatActivity(), SyncClient.Listener, PlayerGestures.
             .show()
     }
 
+    private var someoneTalking = false
+    private var movieFade: ValueAnimator? = null
+
+    override fun onTalking(talking: Boolean) {
+        someoneTalking = talking
+        fadeMovie()
+    }
+
+    /** Moves the movie to its volume, which is lower while someone talks: down fast, back up gently. */
+    private fun fadeMovie() {
+        movieFade?.cancel()
+        if (isDestroyed) return
+        val target = prefs.movieVolume * if (someoneTalking && prefs.dipMovie) 0.35f else 1f
+        movieFade = ValueAnimator.ofFloat(player.volume, target).apply {
+            duration = if (target < player.volume) 100 else 600
+            addUpdateListener { player.volume = it.animatedValue as Float }
+            start()
+        }
+    }
+
     /** Two volumes on top of the phone's own: the movie's and everyone's voices. */
     private fun showVolumeDialog() {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(24), dp(12), dp(24), 0)
         }
-        fun slider(label: String, value: Float, onChange: (Float) -> Unit) {
+        fun slider(label: String, value: Float, maxPercent: Int, onChange: (Float) -> Unit) {
             val title = TextView(this).apply {
                 text = "$label  ${(value * 100).roundToInt()}%"
                 setTextColor(color(R.color.text))
@@ -606,7 +629,7 @@ class PlayerActivity : AppCompatActivity(), SyncClient.Listener, PlayerGestures.
             }
             box.addView(title)
             box.addView(SeekBar(this).apply {
-                max = 100
+                max = maxPercent
                 progress = (value * 100).roundToInt()
                 contentDescription = label
                 setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -619,9 +642,20 @@ class PlayerActivity : AppCompatActivity(), SyncClient.Listener, PlayerGestures.
                 })
             })
         }
-        slider("🎬 Movie", prefs.movieVolume) { prefs.movieVolume = it; player.volume = it }
-        slider("🎤 Voices", prefs.voiceVolume) { prefs.voiceVolume = it; voice?.volume = it.toDouble() }
-        AlertDialog.Builder(this).setTitle("Volume").setView(box).setPositiveButton(android.R.string.ok, null).show()
+        fun switch(label: String, value: Boolean, onChange: (Boolean) -> Unit) {
+            box.addView(CheckBox(this).apply {
+                text = label
+                setTextColor(color(R.color.text))
+                isChecked = value
+                setOnCheckedChangeListener { _, on -> onChange(on) }
+            })
+        }
+        slider("🎬 Movie", prefs.movieVolume, 100) { prefs.movieVolume = it; fadeMovie() }
+        slider("🎤 Voices", prefs.voiceVolume, 300) { prefs.voiceVolume = it; voice?.volume = it.toDouble() }
+        switch("Lower the movie while someone talks", prefs.dipMovie) { prefs.dipMovie = it; fadeMovie() }
+        switch("Noise cancelling on my microphone", prefs.noiseCancelling) { prefs.noiseCancelling = it; voice?.noiseCancelling = it }
+        val scroll = android.widget.ScrollView(this).apply { addView(box) }
+        AlertDialog.Builder(this).setTitle("Volume").setView(scroll).setPositiveButton(android.R.string.ok, null).show()
     }
 
     // ------------------------------------------------------------------ tracks & subtitles
@@ -848,7 +882,10 @@ class PlayerActivity : AppCompatActivity(), SyncClient.Listener, PlayerGestures.
             return
         }
         sync = client
-        voice = VoiceChat(applicationContext, client, this).apply { volume = prefs.voiceVolume.toDouble() }
+        voice = VoiceChat(applicationContext, client, this).apply {
+            volume = prefs.voiceVolume.toDouble()
+            noiseCancelling = prefs.noiseCancelling
+        }
         onMicChanged(false)
         onCamChanged(false)
         findViewById<View>(R.id.btnMic).visibility = View.VISIBLE

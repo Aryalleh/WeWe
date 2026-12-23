@@ -22,7 +22,7 @@ class Prefs(context: Context) {
         get() = sp.getString("room", "") ?: ""
         set(v) = sp.edit().putString("room", v).apply()
 
-    /** Volumes from 0 to 1, on top of the phone's own. */
+    /** Volumes on top of the phone's own: the movie's from 0 to 1, voices up to 3 (boosted). */
     var movieVolume: Float
         get() = sp.getFloat("movieVolume", 1f)
         set(v) = sp.edit().putFloat("movieVolume", v).apply()
@@ -30,6 +30,15 @@ class Prefs(context: Context) {
     var voiceVolume: Float
         get() = sp.getFloat("voiceVolume", 1f)
         set(v) = sp.edit().putFloat("voiceVolume", v).apply()
+
+    /** Lower the movie while someone talks. */
+    var dipMovie: Boolean
+        get() = sp.getBoolean("dipMovie", true)
+        set(v) = sp.edit().putBoolean("dipMovie", v).apply()
+
+    var noiseCancelling: Boolean
+        get() = sp.getBoolean("noiseCancelling", true)
+        set(v) = sp.edit().putBoolean("noiseCancelling", v).apply()
 
     fun resumePosition(uri: Uri): Long = sp.getLong("pos:$uri", 0L)
 

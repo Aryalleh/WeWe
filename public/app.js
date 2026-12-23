@@ -385,13 +385,37 @@
   function volumeSlider(id, apply) {
     const slider = $(id);
     try { slider.value = localStorage.getItem(`wewe:${id}`) ?? '1'; } catch {}
-    apply(Number(slider.value));
+    const show = (v) => { $(`${id}Pct`).textContent = `${Math.round(v * 100)}%`; apply(v); };
+    show(Number(slider.value));
     slider.addEventListener('input', () => {
-      apply(Number(slider.value));
+      show(Number(slider.value));
       try { localStorage.setItem(`wewe:${id}`, slider.value); } catch {}
     });
   }
-  volumeSlider('volume', (v) => { video.volume = v; video.muted = false; });
+  function rememberedCheckbox(id, apply) {
+    const box = $(id);
+    try { box.checked = localStorage.getItem(`wewe:${id}`) !== 'off'; } catch {}
+    apply(box.checked);
+    box.addEventListener('change', () => {
+      apply(box.checked);
+      try { localStorage.setItem(`wewe:${id}`, box.checked ? 'on' : 'off'); } catch {}
+    });
+  }
+
+  // The movie gets quieter while someone talks, so their words come through.
+  const movie = { volume: 1, dip: true, talking: false, timer: null };
+  function fadeMovie() {
+    clearInterval(movie.timer);
+    movie.timer = setInterval(() => {
+      const target = movie.volume * (movie.dip && movie.talking ? 0.35 : 1);
+      const step = target < video.volume ? 0.2 : 0.04; // down fast, back up gently
+      const diff = target - video.volume;
+      if (Math.abs(diff) <= step) { video.volume = target; clearInterval(movie.timer); }
+      else video.volume += Math.sign(diff) * step;
+    }, 30);
+  }
+  volumeSlider('volume', (v) => { movie.volume = v; video.muted = false; fadeMovie(); });
+  rememberedCheckbox('dipMovie', (on) => { movie.dip = on; fadeMovie(); });
   $('fsBtn').addEventListener('click', toggleFullscreen);
 
   const seek = $('seek');
@@ -550,6 +574,7 @@
       else showBanner('📷 Camera on. Everyone in the room can see you', 2500);
     },
     onVideo: showCam,
+    onTalking(on) { movie.talking = on; fadeMovie(); },
     onUnreachable: (id, kind) =>
       showBanner(`⚠ Can't connect your ${kind === 'cam' ? 'camera' : 'voice'} to ${memberName(id)}. Still trying…`, 5000),
     onBlocked(audio) {
@@ -571,6 +596,7 @@
     }
   }
   volumeSlider('voiceVolume', voice.setVolume);
+  rememberedCheckbox('noiseCancel', (on) => toggleMedia(() => voice.setNoiseCancelling(on), 'microphone'));
 
   const toggleMic = () => toggleMedia(voice.toggleMic, 'microphone');
   const toggleCam = () => toggleMedia(voice.toggleCam, 'camera');

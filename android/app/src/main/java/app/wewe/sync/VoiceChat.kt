@@ -7,10 +7,12 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import org.json.JSONArray
 import org.json.JSONObject
 import org.webrtc.AudioSource
 import org.webrtc.AudioTrack
+import org.webrtc.AudioTrackSink
 import org.webrtc.Camera2Enumerator
 import org.webrtc.CameraVideoCapturer
 import org.webrtc.DataChannel
@@ -31,7 +33,10 @@ import org.webrtc.SurfaceTextureHelper
 import org.webrtc.VideoSource
 import org.webrtc.VideoTrack
 import org.webrtc.audio.JavaAudioDeviceModule
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.UUID
+import kotlin.math.sqrt
 
 /**
  * Voice and camera over WebRTC, speaking the same protocol as `public/voice.js`.
@@ -57,6 +62,8 @@ class VoiceChat(
         fun onVideoEnded(memberId: String?)
         /** No connection to this member could be made. It keeps retrying. */
         fun onUnreachable(memberId: String, camera: Boolean)
+        /** Someone else started talking, or everyone stopped. */
+        fun onTalking(talking: Boolean)
         fun onMicError()
         fun onCamError()
     }
@@ -94,12 +101,49 @@ class VoiceChat(
     /** For the views that show the pictures. Valid until [close]. */
     val eglContext: EglBase.Context get() = egl().eglBaseContext
 
-    /** Volume of everyone's voices, 0..1. The movie has its own. */
+    /** Volume of everyone's voices; above 1 they are boosted. The movie has its own. */
     var volume = 1.0
         set(v) {
             field = v
             for (peer in mic.incoming.values) (peer.track as? AudioTrack)?.setVolume(v)
         }
+
+    /** Off lets every word through, along with the noise around me. */
+    var noiseCancelling = true
+        set(v) {
+            if (field == v) return
+            field = v
+            if (micOn) { // takes effect on a new recording
+                setMic(false)
+                setMic(true)
+            }
+        }
+
+    // ---- Is anyone talking?
+
+    @Volatile private var lastTalk = 0L
+    private var talking = false
+    private val checkTalking = object : Runnable {
+        override fun run() {
+            val now = mic.incoming.isNotEmpty() && SystemClock.elapsedRealtime() - lastTalk < TALKING_HOLD_MS
+            if (now != talking) {
+                talking = now
+                listener.onTalking(now)
+            }
+            if (mic.incoming.isNotEmpty() || talking) main.postDelayed(this, 100)
+        }
+    }
+
+    /** Gets every 10 ms of a voice, on WebRTC's thread. */
+    private val levelMeter = AudioTrackSink { data: ByteBuffer, bits: Int, _: Int, _: Int, _: Int, _: Long ->
+        if (bits != 16) return@AudioTrackSink
+        val samples = data.duplicate().order(ByteOrder.nativeOrder()).asShortBuffer()
+        val n = samples.remaining()
+        if (n == 0) return@AudioTrackSink
+        var sum = 0.0
+        for (i in 0 until n) samples.get(i).toDouble().let { sum += it * it }
+        if (sqrt(sum / n) > TALKING_LEVEL) lastTalk = SystemClock.elapsedRealtime()
+    }
 
     // ---- My microphone and camera
 
@@ -107,7 +151,11 @@ class VoiceChat(
     fun setMic(on: Boolean) {
         if (closed || on == micOn) return
         if (on) {
-            val source = factory().createAudioSource(MediaConstraints())
+            val source = factory().createAudioSource(
+                MediaConstraints().apply {
+                    mandatory += MediaConstraints.KeyValuePair("googNoiseSuppression", noiseCancelling.toString())
+                },
+            )
             micSource = source
             mic.start(factory().createAudioTrack("mic", source))
         } else {
@@ -219,6 +267,10 @@ class VoiceChat(
         cam.closeAll()
         closed = true
         main.removeCallbacksAndMessages(null)
+        if (talking) {
+            talking = false
+            listener.onTalking(false)
+        }
         factory?.dispose()
         factory = null
         audioModule?.release()
@@ -335,7 +387,11 @@ class VoiceChat(
             val peer = map.remove(id) ?: return
             peer.closed = true
             peer.timeout?.let(main::removeCallbacks)
-            if (peer.track is VideoTrack) listener.onVideoEnded(id)
+            when (val track = peer.track) {
+                is AudioTrack -> track.removeSink(levelMeter)
+                is VideoTrack -> listener.onVideoEnded(id)
+                else -> {}
+            }
             peer.track = null
             peer.pc?.dispose()
             peer.pc = null
@@ -390,7 +446,12 @@ class VoiceChat(
                 val track = transceiver.receiver.track()
                 peer.track = track
                 when (track) {
-                    is AudioTrack -> track.setVolume(volume) // plays by itself
+                    is AudioTrack -> { // plays by itself
+                        track.setVolume(volume)
+                        track.addSink(levelMeter)
+                        main.removeCallbacks(checkTalking)
+                        main.post(checkTalking)
+                    }
                     is VideoTrack -> listener.onVideo(peer.id, track)
                     else -> {}
                 }
@@ -433,6 +494,8 @@ class VoiceChat(
             PeerConnectionFactory.InitializationOptions.builder(context).createInitializationOptions(),
         )
         val adm = JavaAudioDeviceModule.builder(context)
+            // Phones' own noise suppressors tend to swallow the start of a sentence; WebRTC's is gentler.
+            .setUseHardwareNoiseSuppressor(false)
             // Play voices like the movie: same speaker or headphones, same volume control.
             // Call mode would lower the movie's quality and move sound to the earpiece.
             .setAudioAttributes(
@@ -471,6 +534,8 @@ class VoiceChat(
     private companion object {
         const val RETRY_MS = 3000L
         const val CONNECT_TIMEOUT_MS = 20_000L
+        const val TALKING_LEVEL = 650.0 // of 32767
+        const val TALKING_HOLD_MS = 900L // pauses between words don't count as silence
         const val CAM_WIDTH = 640
         const val CAM_HEIGHT = 480
         const val CAM_FPS = 20

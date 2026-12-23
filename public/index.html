@@ -123,8 +123,10 @@
             <span id="syncInfo" class="muted small" title="Drift from the shared timeline"></span>
             <button id="volBtn" aria-expanded="false" aria-controls="volPanel" title="Volume of the movie and of voices">🔊</button>
             <div id="volPanel">
-              <label>🎬 Movie <input id="volume" type="range" min="0" max="1" step="0.05" value="1" /></label>
-              <label>🎤 Voices <input id="voiceVolume" type="range" min="0" max="1" step="0.05" value="1" /></label>
+              <label>🎬 Movie <output id="volumePct"></output><input id="volume" type="range" min="0" max="1" step="0.05" value="1" /></label>
+              <label>🎤 Voices <output id="voiceVolumePct"></output><input id="voiceVolume" type="range" min="0" max="3" step="0.05" value="1" /></label>
+              <label>Lower the movie while someone talks <input id="dipMovie" type="checkbox" checked /></label>
+              <label>Noise cancelling on my microphone <input id="noiseCancel" type="checkbox" checked /></label>
             </div>
             <select id="rate" title="Playback speed">
               <option value="0.5">0.5×</option>
