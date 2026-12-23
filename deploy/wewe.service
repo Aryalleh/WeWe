@@ -25,6 +25,9 @@ WorkingDirectory=/opt/wewe
 Environment=PORT=443
 Environment=TLS_CERT=/etc/letsencrypt/live/wewe.aryalleh.ir/fullchain.pem
 Environment=TLS_KEY=/etc/letsencrypt/live/wewe.aryalleh.ir/privkey.pem
+# Voice chat relay for networks that block direct connections (see README, "Voice chat"):
+#Environment=TURN_URLS=turn:wewe.aryalleh.ir:3478?transport=udp,turn:wewe.aryalleh.ir:3478?transport=tcp
+#Environment=TURN_SECRET=change-me
 ExecStart=/usr/bin/node server/index.js
 Restart=always
 RestartSec=2

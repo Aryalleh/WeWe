@@ -33,8 +33,9 @@ class Room {
     return s.position + (Math.max(0, t - s.at) / 1000) * s.rate;
   }
 
-  addMember(id, name) {
-    const member = { id, name, file: null, buffering: false, ready: false, lastPosition: 0 };
+  /** `voice`: this client understands voice chat, so others may send it WebRTC offers. */
+  addMember(id, name, { voice = false } = {}) {
+    const member = { id, name, file: null, buffering: false, ready: false, lastPosition: 0, voice: !!voice, mic: false };
     this.members.set(id, member);
     return member;
   }
@@ -136,6 +137,11 @@ class Room {
     if (m) m.ready = !!ready;
   }
 
+  setMic(id, on) {
+    const m = this.members.get(id);
+    if (m) m.mic = m.voice && !!on;
+  }
+
   memberList() {
     return [...this.members.values()].map((m) => ({
       id: m.id,
@@ -143,6 +149,8 @@ class Room {
       file: m.file,
       buffering: m.buffering,
       ready: m.ready,
+      voice: m.voice,
+      mic: m.mic,
     }));
   }
 

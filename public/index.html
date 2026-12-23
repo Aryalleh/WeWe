@@ -109,6 +109,7 @@
         </div>
 
         <div id="banner" class="banner hidden"></div>
+        <div id="chatPops" class="chat-pops" aria-hidden="true"></div>
         <div id="reactions"></div>
 
         <div id="controls">
@@ -129,6 +130,7 @@
               <option value="1.5">1.5×</option>
               <option value="2">2×</option>
             </select>
+            <button class="mic-btn" aria-pressed="false" title="Turn on your microphone (v)"><span>🎤</span></button>
             <label class="iconbtn" title="Load subtitles (.srt / .vtt)">CC
               <input id="subInput" type="file" accept=".srt,.vtt" hidden />
             </label>
@@ -149,10 +151,9 @@
       </header>
       <div id="connStatus" class="small"></div>
 
-      <h3>Watching</h3>
+      <button id="membersToggle" aria-expanded="true" aria-controls="members"></button>
       <ul id="members"></ul>
 
-      <h3>Chat</h3>
       <div id="chat"></div>
       <div class="emoji-row">
         <button data-emoji="😂">😂</button>
@@ -163,6 +164,7 @@
         <button data-emoji="👏">👏</button>
       </div>
       <form id="chatForm">
+        <button type="button" class="mic-btn" aria-pressed="false" title="Turn on your microphone (v)"><span>🎤</span></button>
         <input id="chatInput" maxlength="500" placeholder="Say something…" autocomplete="off" />
       </form>
     </aside>
@@ -183,6 +185,7 @@
 
   <script src="/i18n.js"></script>
   <script src="/sync-core.js"></script>
+  <script src="/voice.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

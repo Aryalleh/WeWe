@@ -127,6 +127,13 @@
                 android:contentDescription="Subtitles"
                 android:src="@drawable/ic_subtitles" />
 
+            <ImageButton
+                android:id="@+id/btnMic"
+                style="@style/PlayerIcon"
+                android:contentDescription="@string/microphone"
+                android:src="@drawable/ic_mic_off"
+                android:visibility="gone" />
+
             <FrameLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content">
@@ -317,6 +324,7 @@
         android:visibility="gone">
 
         <LinearLayout
+            android:id="@+id/panelHeader"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
@@ -364,27 +372,51 @@
                 android:src="@drawable/ic_close" />
         </LinearLayout>
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:text="WATCHING"
-            android:textColor="@color/muted"
-            android:textSize="11sp" />
-
+        <!-- Tap "Watching" to show or hide the participants; hidden by default so the chat has room -->
         <LinearLayout
-            android:id="@+id/membersList"
+            android:id="@+id/membersRow"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical" />
+            android:layout_height="36dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:text="CHAT"
-            android:textColor="@color/muted"
-            android:textSize="11sp" />
+            <TextView
+                android:id="@+id/membersToggle"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="?attr/selectableItemBackground"
+                android:ellipsize="end"
+                android:gravity="center_vertical"
+                android:maxLines="1"
+                android:textColor="@color/muted"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/btnLeave"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:background="?attr/selectableItemBackground"
+                android:gravity="center"
+                android:paddingHorizontal="8dp"
+                android:text="@string/leave"
+                android:textColor="@color/bad"
+                android:textSize="13sp" />
+        </LinearLayout>
+
+        <ScrollView
+            android:id="@+id/membersScroll"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:id="@+id/membersList"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+        </ScrollView>
 
         <ScrollView
             android:id="@+id/chatScroll"
@@ -416,6 +448,12 @@
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
+            <ImageButton
+                android:id="@+id/btnPanelMic"
+                style="@style/PlayerIcon"
+                android:contentDescription="@string/microphone"
+                android:src="@drawable/ic_mic_off" />
+
             <EditText
                 android:id="@+id/chatInput"
                 android:layout_width="0dp"
@@ -438,15 +476,16 @@
                 android:src="@drawable/ic_send"
                 app:tint="@color/accent" />
         </LinearLayout>
-
-        <TextView
-            android:id="@+id/btnLeave"
-            android:layout_width="match_parent"
-            android:layout_height="40dp"
-            android:layout_marginTop="6dp"
-            android:background="?attr/selectableItemBackground"
-            android:gravity="center"
-            android:text="@string/leave"
-            android:textColor="@color/bad" />
     </LinearLayout>
+
+    <!-- Chat messages popping up; last, so they stay visible above the panel -->
+    <LinearLayout
+        android:id="@+id/chatPops"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|center_horizontal"
+        android:layout_marginTop="112dp"
+        android:gravity="center_horizontal"
+        android:importantForAccessibility="noHideDescendants"
+        android:orientation="vertical" />
 </FrameLayout>

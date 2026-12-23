@@ -33,10 +33,12 @@ android {
         applicationId = "app.wewe"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.3.0"
+        versionCode = 6
+        versionName = "0.4.0"
         buildConfigField("String", "DEFAULT_SERVER", "\"$weweServer\"")
         manifestPlaceholders["inviteHost"] = weweHost
+        // WebRTC adds a large native library per CPU type. Phones are ARM; debug adds the emulator's.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
     signingConfigs {
@@ -50,7 +52,13 @@ android {
         }
     }
 
+    // Compressed native libraries: a much smaller download.
+    packaging { jniLibs { useLegacyPackaging = true } }
+
     buildTypes {
+        debug {
+            ndk { abiFilters += "x86_64" }
+        }
         release {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -82,6 +90,7 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:$media3")
     implementation("androidx.media3:media3-ui:$media3")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("io.github.webrtc-sdk:android:137.7151.05") // voice chat
 
     testImplementation("junit:junit:4.13.2")
 }

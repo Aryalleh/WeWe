@@ -24,6 +24,10 @@ data class Member(
     val file: FileInfo?,
     val buffering: Boolean,
     val ready: Boolean,
+    /** Their app understands voice chat. */
+    val voice: Boolean = false,
+    /** Their microphone is on. */
+    val mic: Boolean = false,
 )
 
 /**
@@ -38,11 +42,14 @@ class SyncClient(
 ) {
     interface Listener {
         fun onConnectionChanged(connected: Boolean, rttMs: Long?)
-        fun onWelcome(myId: String, state: RoomState, members: List<Member>)
+        /** [iceServers] is null when the server is too old for voice chat. */
+        fun onWelcome(myId: String, state: RoomState, members: List<Member>, iceServers: JSONArray?)
         fun onState(state: RoomState, by: String?, reason: String?, waitingOn: List<String>)
         fun onMembers(members: List<Member>)
         fun onChat(from: String?, text: String, system: Boolean)
         fun onReaction(from: String, emoji: String)
+        /** A voice chat connection message from another member. */
+        fun onRtc(from: String, data: JSONObject)
         fun onError(message: String)
     }
 
@@ -76,7 +83,7 @@ class SyncClient(
                 for (i in 0 until 8) scheduler.schedule({ ping() }, i * 120L, TimeUnit.MILLISECONDS)
                 pingTask?.cancel(false)
                 pingTask = scheduler.scheduleWithFixedDelay({ ping() }, 3, 3, TimeUnit.SECONDS)
-                send(JSONObject().put("t", "join").put("room", room).put("name", name))
+                send(JSONObject().put("t", "join").put("room", room).put("name", name).put("voice", true))
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
@@ -121,6 +128,8 @@ class SyncClient(
     fun setRate(rate: Double) = send(JSONObject().put("t", "control").put("action", "rate").put("rate", rate))
     fun chat(text: String) = send(JSONObject().put("t", "chat").put("text", text))
     fun reaction(emoji: String) = send(JSONObject().put("t", "reaction").put("emoji", emoji))
+    fun setMic(on: Boolean) = send(JSONObject().put("t", "mic").put("on", on))
+    fun rtc(to: String, data: JSONObject) = send(JSONObject().put("t", "rtc").put("to", to).put("data", data))
     fun setBuffering(b: Boolean) = send(JSONObject().put("t", "buffering").put("buffering", b))
     fun setReady(b: Boolean) = send(JSONObject().put("t", "ready").put("ready", b))
 
@@ -153,10 +162,11 @@ class SyncClient(
                 joined = true
                 val state = parseState(msg.getJSONObject("state"))
                 val members = parseMembers(msg.getJSONArray("members"))
+                val iceServers = msg.optJSONArray("iceServers")
                 lastFile?.let { announceFile(it) }
                 main.post {
                     listener.onConnectionChanged(true, if (clock.calibrated) clock.rtt else null)
-                    listener.onWelcome(myId!!, state, members)
+                    listener.onWelcome(myId!!, state, members, iceServers)
                 }
             }
             "state" -> {
@@ -180,6 +190,11 @@ class SyncClient(
                 val from = msg.optString("from")
                 val emoji = msg.optString("emoji")
                 main.post { listener.onReaction(from, emoji) }
+            }
+            "rtc" -> {
+                val from = msg.optString("from")
+                val data = msg.optJSONObject("data") ?: return
+                main.post { listener.onRtc(from, data) }
             }
             "error" -> {
                 val e = msg.optString("error")
@@ -207,6 +222,8 @@ class SyncClient(
             },
             buffering = m.optBoolean("buffering"),
             ready = m.optBoolean("ready"),
+            voice = m.optBoolean("voice"),
+            mic = m.optBoolean("mic"),
         )
     }
 }

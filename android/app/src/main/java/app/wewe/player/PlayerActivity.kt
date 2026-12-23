@@ -3,10 +3,14 @@
 // Required Notice: keep this header in all copies. Noncommercial use only; see LICENSE and NOTICE. [id: 43dbbc17-4491-48dc-976a-36292b4f70ad]
 package app.wewe.player
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.content.res.ColorStateList
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Bundle
@@ -35,6 +39,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -57,6 +62,7 @@ import app.wewe.sync.FileInfo
 import app.wewe.sync.Member
 import app.wewe.sync.RoomState
 import app.wewe.sync.SyncClient
+import app.wewe.sync.VoiceChat
 import app.wewe.sync.correction
 import app.wewe.sync.expectedPosition
 import app.wewe.sync.DURATION_TOLERANCE_SEC
@@ -66,12 +72,14 @@ import app.wewe.sync.formatTime
 import app.wewe.sync.normalizeRoomId
 import app.wewe.sync.randomRoomId
 import com.google.android.material.textfield.TextInputEditText
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @OptIn(UnstableApi::class)
 @SuppressLint("ClickableViewAccessibility", "SetTextI18n")
-class PlayerActivity : AppCompatActivity(), SyncClient.Listener, PlayerGestures.Callbacks {
+class PlayerActivity : AppCompatActivity(), SyncClient.Listener, PlayerGestures.Callbacks, VoiceChat.Listener {
 
     private lateinit var player: ExoPlayer
     private lateinit var prefs: Prefs
@@ -95,6 +103,9 @@ class PlayerActivity : AppCompatActivity(), SyncClient.Listener, PlayerGestures.
     private lateinit var speedText: TextView
     private lateinit var syncPanel: View
     private lateinit var togetherCount: TextView
+    private lateinit var membersToggle: TextView
+    private lateinit var membersScroll: View
+    private lateinit var chatPops: LinearLayout
 
     // Media
     private lateinit var videoUri: Uri
@@ -124,6 +135,8 @@ class PlayerActivity : AppCompatActivity(), SyncClient.Listener, PlayerGestures.
     private var seekingUntil = 0L
     private var reportedBuffering = false
     private var startRunnable: Runnable? = null
+    private var voice: VoiceChat? = null
+    private var micBeforeStop = false
     private val inRoom get() = sync?.joined == true
 
     private val hideControls = Runnable { setControlsVisible(false) }
@@ -147,6 +160,11 @@ class PlayerActivity : AppCompatActivity(), SyncClient.Listener, PlayerGestures.
 
     private val pickSubtitle = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) loadSubtitle(uri)
+    }
+
+    private val askMic = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) voice?.setMic(true)
+        else showBanner("Allow the microphone in Settings → Apps → WeWe to talk", 5000)
     }
 
     private val pickVideo = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -231,12 +249,17 @@ class PlayerActivity : AppCompatActivity(), SyncClient.Listener, PlayerGestures.
     override fun onStart() {
         super.onStart()
         started = true
+        if (micBeforeStop) voice?.setMic(true)
+        micBeforeStop = false
         roomState?.let { applyState(it, force = true) }
     }
 
     override fun onStop() {
         super.onStop()
         started = false
+        // Nobody expects to be heard after leaving the app; Android would mute us anyway.
+        micBeforeStop = voice?.micOn == true
+        voice?.setMic(false)
         player.pause()
         saveResume()
     }
@@ -244,6 +267,7 @@ class PlayerActivity : AppCompatActivity(), SyncClient.Listener, PlayerGestures.
     override fun onDestroy() {
         super.onDestroy()
         handler.removeCallbacksAndMessages(null)
+        voice?.close()
         sync?.close()
         if (::player.isInitialized) player.release()
     }
@@ -285,6 +309,9 @@ class PlayerActivity : AppCompatActivity(), SyncClient.Listener, PlayerGestures.
         speedText = findViewById(R.id.btnSpeed)
         syncPanel = findViewById(R.id.syncPanel)
         togetherCount = findViewById(R.id.togetherCount)
+        membersToggle = findViewById(R.id.membersToggle)
+        membersScroll = findViewById(R.id.membersScroll)
+        chatPops = findViewById(R.id.chatPops)
 
         findViewById<TextView>(R.id.title).text = videoTitle
         findViewById<View>(R.id.gestureLayer).setOnTouchListener(PlayerGestures(this, this))
@@ -309,6 +336,11 @@ class PlayerActivity : AppCompatActivity(), SyncClient.Listener, PlayerGestures.
         findViewById<View>(R.id.btnClosePanel).setOnClickListener { showPanel(false) }
         findViewById<View>(R.id.btnInvite).setOnClickListener { shareInvite() }
         findViewById<View>(R.id.btnLeave).setOnClickListener { leaveRoom() }
+        membersToggle.setOnClickListener { showMembers(membersScroll.visibility != View.VISIBLE) }
+        findViewById<View>(R.id.btnMic).setOnClickListener { toggleMic(); scheduleHide() }
+        findViewById<View>(R.id.btnPanelMic).setOnClickListener { toggleMic() }
+        fitPanelToKeyboard()
+        syncPanel.rootView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> placeChatPops() }
         val chatInput = findViewById<EditText>(R.id.chatInput)
         val sendChat = {
             val t = chatInput.text.toString().trim()
@@ -742,6 +774,8 @@ class PlayerActivity : AppCompatActivity(), SyncClient.Listener, PlayerGestures.
     private fun joinRoom(server: String, room: String, name: String) {
         sync?.close()
         roomState = null
+        voice?.close()
+        voice = null
         val client = SyncClient(server, room, name, this)
         try {
             client.connect()
@@ -751,6 +785,9 @@ class PlayerActivity : AppCompatActivity(), SyncClient.Listener, PlayerGestures.
             return
         }
         sync = client
+        voice = VoiceChat(applicationContext, client, this)
+        onMicChanged(false)
+        findViewById<View>(R.id.btnMic).visibility = View.VISIBLE
         findViewById<TextView>(R.id.roomName).text = room
         findViewById<LinearLayout>(R.id.chatList).removeAllViews()
         syncStatus.visibility = View.VISIBLE
@@ -760,6 +797,9 @@ class PlayerActivity : AppCompatActivity(), SyncClient.Listener, PlayerGestures.
     }
 
     private fun leaveRoom() {
+        voice?.close()
+        voice = null
+        findViewById<View>(R.id.btnMic).visibility = View.GONE
         sync?.close()
         sync = null
         roomState = null
@@ -774,7 +814,9 @@ class PlayerActivity : AppCompatActivity(), SyncClient.Listener, PlayerGestures.
 
     private fun showPanel(show: Boolean) {
         syncPanel.visibility = if (show) View.VISIBLE else View.GONE
+        placeChatPops()
         if (show) {
+            showMembers(false)
             handler.removeCallbacks(hideControls)
         } else {
             val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
@@ -782,6 +824,71 @@ class PlayerActivity : AppCompatActivity(), SyncClient.Listener, PlayerGestures.
             enterImmersive()
             scheduleHide()
         }
+    }
+
+    private fun showMembers(show: Boolean) {
+        membersScroll.visibility = if (show) View.VISIBLE else View.GONE
+        renderMembersTitle()
+    }
+
+    private fun renderMembersTitle() {
+        val arrow = if (membersScroll.visibility == View.VISIBLE) "▾" else "▸"
+        val talking = members.filter { it.mic }.joinToString { it.name }
+        membersToggle.text = "$arrow  WATCHING · ${members.size}" + if (talking.isEmpty()) "" else " · 🎤 $talking"
+    }
+
+    /** Keeps the chat above the keyboard, and on a sideways phone drops everything but the chat. */
+    private fun fitPanelToKeyboard() {
+        val padding = syncPanel.paddingBottom
+        ViewCompat.setOnApplyWindowInsetsListener(syncPanel) { v, insets ->
+            val keyboard = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, padding + keyboard)
+            val cramped = keyboard > 0 && resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+            for (id in intArrayOf(R.id.panelHeader, R.id.membersRow, R.id.emojiRow)) {
+                findViewById<View>(id).visibility = if (cramped) View.GONE else View.VISIBLE
+            }
+            if (cramped) showMembers(false)
+            scrollChatToEnd()
+            insets
+        }
+    }
+
+    // ---- Voice
+
+    private fun toggleMic() {
+        val v = voice ?: return
+        when {
+            v.micOn -> v.setMic(false)
+            !inRoom -> showBanner("Not connected yet. Try again in a moment")
+            !v.supported -> showBanner("This server doesn't support voice chat yet. Update the server", 4000)
+            ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED -> v.setMic(true)
+            else -> askMic.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    override fun onMicChanged(on: Boolean) {
+        for (id in intArrayOf(R.id.btnMic, R.id.btnPanelMic)) {
+            findViewById<ImageButton>(id).apply {
+                setImageResource(if (on) R.drawable.ic_mic else R.drawable.ic_mic_off)
+                imageTintList = ColorStateList.valueOf(if (on) color(R.color.ok) else 0xFFFFFFFF.toInt())
+                contentDescription = if (on) "Turn microphone off" else "Turn microphone on"
+            }
+        }
+        if (!on) return
+        val deaf = members.filter { !it.voice }.joinToString { it.name }
+        if (deaf.isEmpty()) showBanner("🎤 Mic on. Everyone in the room can hear you")
+        else showBanner("🎤 Mic on. $deaf can't hear you until they update WeWe", 5000)
+    }
+
+    override fun onVoiceUnreachable(memberId: String) {
+        val name = members.find { it.id == memberId }?.name ?: return
+        showBanner("⚠ Can't connect your voice to $name. Still trying…", 5000)
+    }
+
+    override fun onMicError() = showBanner("⚠ Couldn't use the microphone. Is another app using it?", 4000)
+
+    override fun onRtc(from: String, data: JSONObject) {
+        voice?.onSignal(from, data)
     }
 
     private fun shareInvite() {
@@ -804,7 +911,8 @@ class PlayerActivity : AppCompatActivity(), SyncClient.Listener, PlayerGestures.
         conn.setTextColor(color(if (rttMs == null || rttMs < 150) R.color.ok else if (rttMs < 400) R.color.warn else R.color.bad))
     }
 
-    override fun onWelcome(myId: String, state: RoomState, members: List<Member>) {
+    override fun onWelcome(myId: String, state: RoomState, members: List<Member>, iceServers: JSONArray?) {
+        voice?.onWelcome(myId, iceServers)
         onMembers(members)
         // First one in an empty room: carry over where I already am in the movie.
         if (members.size == 1 && !state.playing && state.position == 0.0 && player.currentPosition > 5_000) {
@@ -831,12 +939,43 @@ class PlayerActivity : AppCompatActivity(), SyncClient.Listener, PlayerGestures.
         this.members = members
         togetherCount.text = members.size.toString()
         togetherCount.visibility = View.VISIBLE
+        voice?.onMembers(members)
         renderMembers()
     }
 
     override fun onChat(from: String?, text: String, system: Boolean) {
         addChat(from, text, system)
-        if (syncPanel.visibility != View.VISIBLE) showBanner(if (system) text else "$from: $text", 3500)
+        if (!system) popChat(from ?: "", text)
+        else if (syncPanel.visibility != View.VISIBLE) showBanner(text, 3500)
+    }
+
+    /** Shows a message over the movie, also while the panel is open (see [placeChatPops]). */
+    private fun popChat(from: String, text: String) {
+        val pop = TextView(this).apply {
+            this.text = chatLine(from, text)
+            setTextColor(0xFFFFFFFF.toInt())
+            textSize = 14f
+            maxWidth = dp(320)
+            maxLines = 3
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setBackgroundResource(R.drawable.bg_chip)
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+            layoutParams = LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(6) }
+        }
+        chatPops.addView(pop)
+        while (chatPops.childCount > 3) chatPops.removeViewAt(0)
+        handler.postDelayed({ chatPops.removeView(pop) }, 4500)
+    }
+
+    /**
+     * Centers pop-ups on the part of the movie the panel leaves free. On an upright phone the
+     * open panel leaves none, and they would only cover the same messages in the chat.
+     */
+    private fun placeChatPops() {
+        val panel = if (syncPanel.visibility == View.VISIBLE) syncPanel.layoutParams.width else 0
+        val fits = panel == 0 || syncPanel.rootView.width - panel >= dp(340)
+        chatPops.visibility = if (fits) View.VISIBLE else View.INVISIBLE
+        chatPops.translationX = -panel / 2f
     }
 
     override fun onReaction(from: String, emoji: String) = floatReaction(emoji, from)
@@ -846,6 +985,7 @@ class PlayerActivity : AppCompatActivity(), SyncClient.Listener, PlayerGestures.
     private fun renderMembers() {
         val list = findViewById<LinearLayout>(R.id.membersList)
         list.removeAllViews()
+        renderMembersTitle()
         val mine = fileInfo
         for (m in members) {
             val isMe = m.id == sync?.myId
@@ -861,7 +1001,7 @@ class PlayerActivity : AppCompatActivity(), SyncClient.Listener, PlayerGestures.
                 setPadding(dp(10), dp(8), dp(10), dp(8))
                 layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) }
                 addView(TextView(context).apply {
-                    text = m.name + if (isMe) "  (you)" else ""
+                    text = m.name + (if (m.mic) " 🎤" else "") + if (isMe) "  (you)" else ""
                     setTextColor(color(R.color.text))
                     setTypeface(typeface, android.graphics.Typeface.BOLD)
                 })
@@ -884,17 +1024,24 @@ class PlayerActivity : AppCompatActivity(), SyncClient.Listener, PlayerGestures.
                 textSize = 12f
                 setTypeface(typeface, android.graphics.Typeface.ITALIC)
             } else {
-                this.text = android.text.SpannableStringBuilder().apply {
-                    append("$from: ", android.text.style.ForegroundColorSpan(color(R.color.accent)), 0)
-                    append(text)
-                }
+                this.text = chatLine(from ?: "", text)
                 setTextColor(color(R.color.text))
                 textSize = 14f
             }
             setPadding(0, dp(2), 0, dp(2))
         })
+        scrollChatToEnd()
+    }
+
+    private fun chatLine(from: String, text: String) = android.text.SpannableStringBuilder().apply {
+        append("$from: ", android.text.style.ForegroundColorSpan(color(R.color.accent)), 0)
+        append(text)
+    }
+
+    private fun scrollChatToEnd() {
+        // Not fullScroll(): that would move keyboard focus out of the message box.
         val scroll = findViewById<android.widget.ScrollView>(R.id.chatScroll)
-        scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+        scroll.post { scroll.scrollTo(0, scroll.getChildAt(0).height) }
     }
 
     private fun floatReaction(emoji: String, from: String) {

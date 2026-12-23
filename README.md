@@ -41,8 +41,8 @@ own local copy and follows that timeline.
    ("Watch anyway" / "Pick another file"), and they can still watch
    together after dismissing it.
 
-Also included: chat, emoji reactions, subtitles (.srt/.vtt loaded locally),
-playback speed, invite links, keyboard shortcuts (space, ←/→, f, m), and
+Also included: voice chat, text chat, emoji reactions, subtitles (.srt/.vtt loaded locally),
+playback speed, invite links, keyboard shortcuts (space, ←/→, f, m, v), and
 automatic reconnect.
 
 ## Run it
@@ -63,6 +63,38 @@ For people in different places, the server has to be reachable from the
 internet. Any Node host works (Fly.io, Render, Railway, a VPS). Serve it over
 **HTTPS** (WebSockets switch to `wss://` automatically). The server only relays small JSON messages, so the smallest
 instance is plenty.
+
+### Voice chat
+
+Tap 🎤 to talk; everyone in the room hears you, on the web and in the app, without
+doing anything. Tap it again to turn your microphone off. Browsers only allow the
+microphone on **HTTPS** pages (or `localhost`). Use headphones if others hear the
+movie through your microphone.
+
+The audio goes directly between devices over WebRTC, not through the WeWe server.
+Each speaker sends to every listener, which suits small groups (up to about 6 people).
+
+Some networks, mobile data in particular, block direct connections. Then WeWe says
+"Can't connect your voice to …", and you need a TURN relay such as
+[coturn](https://github.com/coturn/coturn):
+
+```bash
+sudo apt install -y coturn
+# in /etc/turnserver.conf:
+#   use-auth-secret
+#   static-auth-secret=<long random string>
+#   realm=wewe.aryalleh.ir
+# open UDP+TCP 3478 and UDP 49152-65535 in the firewall, then restart coturn
+```
+
+and tell the WeWe server about it with environment variables:
+
+| Variable | Meaning |
+| --- | --- |
+| `TURN_URLS` | e.g. `turn:wewe.aryalleh.ir:3478?transport=udp,turn:wewe.aryalleh.ir:3478?transport=tcp` |
+| `TURN_SECRET` | the same string as `static-auth-secret` |
+| `TURN_USERNAME`, `TURN_CREDENTIAL` | a fixed login instead of `TURN_SECRET` |
+| `STUN_URLS` | replaces the default public STUN servers (Google, Cloudflare) |
 
 ## Android app
 
@@ -89,8 +121,9 @@ Watch Together built in. Android and web users can be in the same room.
   `public/sync-core.js`): NTP-style clock sync, scheduled starts,
   speed-nudge drift correction, auto-pause when someone stalls, and the same
   ±5 s movie-length check with a "lengths don't match" pop-up.
-- Side panel with who's watching (and whether they have the same file),
-  chat and emoji reactions.
+- Side panel with chat, emoji reactions and voice. Tap *Watching* to see who's
+  there and whether they have the same file. New messages also pop up over the
+  movie, also next to the open panel when the phone is sideways.
 
 ### Build
 

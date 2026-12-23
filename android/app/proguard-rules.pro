@@ -3,3 +3,7 @@
 -dontwarn org.conscrypt.**
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
+
+# WebRTC: native code looks these classes up by name
+-keep class org.webrtc.** { *; }
+-dontwarn org.webrtc.**

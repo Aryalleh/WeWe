@@ -15,5 +15,6 @@
     <string name="say_something">Say something…</string>
     <string name="leave">Leave room</string>
     <string name="invite">Invite</string>
+    <string name="microphone">Microphone</string>
     <string name="invite_pick_movie">Joining room “%1$s”. Pick your copy of the movie.</string>
 </resources>

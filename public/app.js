@@ -29,6 +29,9 @@
     blocked: false, // autoplay blocked by browser
   };
 
+  // Phones: too little room for the participants list and the chat at once.
+  const compact = matchMedia('(max-width: 820px) and (orientation: portrait), (max-height: 520px)');
+
   // ---------- Landing ----------
   const params = new URLSearchParams(location.search);
   const pathRoom = location.pathname.startsWith('/r/') ? decodeURIComponent(location.pathname.slice(3)) : '';
@@ -84,7 +87,7 @@
       app.reconnectDelay = 500;
       // Burst of pings for fast clock calibration, then keep sampling.
       for (let i = 0; i < 8; i++) setTimeout(ping, i * 120);
-      send({ t: 'join', room: app.roomId, name: app.name });
+      send({ t: 'join', room: app.roomId, name: app.name, voice: true });
     });
     ws.addEventListener('message', (e) => {
       let msg;
@@ -123,6 +126,7 @@
       }
       case 'welcome': {
         app.myId = msg.id;
+        voice.onWelcome(msg.id, msg.iceServers);
         setMembers(msg.members);
         applyState(msg.state);
         // Re-announce the local file after a reconnect.
@@ -147,6 +151,10 @@
         break;
       case 'chat':
         addChat(msg);
+        popChat(msg);
+        break;
+      case 'rtc':
+        voice.onSignal(msg.from, msg.data);
         break;
       case 'reaction':
         floatReaction(msg.emoji, msg.from);
@@ -403,6 +411,7 @@
     else if (e.key === 'ArrowLeft') { e.preventDefault(); seekTo(currentPos() - 10); }
     else if (e.key === 'ArrowRight') { e.preventDefault(); seekTo(currentPos() + 10); }
     else if (e.key === 'f') toggleFullscreen();
+    else if (e.key === 'v') toggleMic();
     else if (e.key === 'm') video.muted = !video.muted;
   });
 
@@ -430,8 +439,17 @@
   wrap.addEventListener('touchstart', wake, { passive: true });
 
   // ---------- Members ----------
+  const membersToggle = $('membersToggle');
+  const showMembers = (show) => membersToggle.setAttribute('aria-expanded', String(show));
+  showMembers(!compact.matches);
+  compact.addEventListener('change', () => showMembers(!compact.matches));
+  membersToggle.addEventListener('click', () => showMembers(membersToggle.getAttribute('aria-expanded') !== 'true'));
+
   function setMembers(list) {
     app.members = list;
+    voice.onMembers(list);
+    const talking = list.filter((m) => m.mic).map((m) => m.name);
+    membersToggle.textContent = `WATCHING · ${list.length}${talking.length ? ` · 🎤 ${talking.join(', ')}` : ''}`;
     const ul = $('members');
     ul.innerHTML = '';
     const mine = app.myFile;
@@ -449,6 +467,7 @@
         <div class="small">${status}</div>
         ${m.file ? '<div class="file"></div>' : ''}`;
       li.querySelector('.name').textContent = m.name;
+      if (m.mic) li.querySelector('.name').append(' 🎤');
       if (isMe) li.querySelector('.name').insertAdjacentHTML('beforeend', ' <span class="me">(you)</span>');
       if (m.file) li.querySelector('.file').textContent = m.file.name;
       ul.appendChild(li);
@@ -491,7 +510,55 @@
   $('lengthRepick').addEventListener('click', () => { ackLengths(); $('fileInput').click(); });
   lengthDialog.addEventListener('cancel', () => { for (const k of pendingAcks) app.ackedMismatches.add(k); pendingAcks = []; });
 
+  // ---------- Voice ----------
+  const memberName = (id) => app.members.find((m) => m.id === id)?.name || 'someone';
+  const voice = window.createVoice({
+    send,
+    onMic(on) {
+      for (const b of document.querySelectorAll('.mic-btn')) {
+        b.setAttribute('aria-pressed', String(on));
+        b.title = `Turn ${on ? 'off' : 'on'} your microphone (v)`;
+      }
+      const deaf = app.members.filter((m) => !m.voice).map((m) => m.name);
+      if (!on) showBanner('Microphone off', 1500);
+      else if (deaf.length) showBanner(`🎤 Mic on. ${deaf.join(', ')} can't hear you until they update WeWe`, 5000);
+      else showBanner('🎤 Mic on. Everyone in the room can hear you', 2500);
+    },
+    onUnreachable: (id) => showBanner(`⚠ Can't connect your voice to ${memberName(id)}. Still trying…`, 5000),
+    onBlocked(audio) {
+      showBanner('🔊 Tap anywhere to hear the others', 5000);
+      document.addEventListener('click', () => audio.play().catch(() => {}), { once: true });
+    },
+  });
+
+  async function toggleMic() {
+    try {
+      await voice.toggleMic();
+    } catch (err) {
+      const why = {
+        NotAllowedError: 'Allow microphone access for this site in your browser, then try again',
+        NotFoundError: 'No microphone found',
+        NotSupportedError: 'Voice needs an HTTPS address and an up-to-date browser',
+      }[err.name];
+      showBanner(`⚠ ${why || "Couldn't start the microphone"}`, 5000);
+    }
+  }
+  for (const b of document.querySelectorAll('.mic-btn')) b.addEventListener('click', toggleMic);
+
   // ---------- Chat & reactions ----------
+  /** Shows a message over the movie, for when the chat itself is hidden or small. */
+  function popChat(msg) {
+    if (msg.system || !(compact.matches || document.fullscreenElement)) return;
+    const pops = $('chatPops');
+    const div = document.createElement('div');
+    const b = document.createElement('b');
+    b.textContent = msg.from + ': ';
+    div.append(b, msg.text);
+    pops.appendChild(div);
+    while (pops.children.length > 3) pops.firstChild.remove();
+    setTimeout(() => div.remove(), 4500);
+  }
+
   function addChat(msg) {
     const chat = $('chat');
     const div = document.createElement('div');

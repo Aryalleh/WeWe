@@ -10,8 +10,9 @@ const path = require('path');
 const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
 const { Room } = require('./room');
+const { iceServers } = require('./ice');
 
-const PORT = Number(process.env.PORT) || 3000;
+const PORT = process.env.PORT ? Number(process.env.PORT) : 3000;
 const HOST = process.env.HOST || '0.0.0.0';
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 
@@ -190,7 +191,7 @@ wss.on('connection', (ws) => {
       }
       ws.roomId = roomId;
       ws.name = name;
-      room.addMember(ws.id, name);
+      room.addMember(ws.id, name, { voice: msg.voice === true });
       send(ws, {
         t: 'welcome',
         id: ws.id,
@@ -198,6 +199,7 @@ wss.on('connection', (ws) => {
         state: room.state,
         serverNow: Date.now(),
         members: room.memberList(),
+        iceServers: iceServers(),
       });
       broadcast(room, { t: 'chat', system: true, text: `${name} joined`, at: Date.now() }, ws);
       broadcastMembers(room);
@@ -241,6 +243,23 @@ wss.on('connection', (ws) => {
       case 'ready': {
         room.setReady(ws.id, msg.ready);
         broadcastMembers(room);
+        break;
+      }
+      case 'mic': {
+        room.setMic(ws.id, msg.on);
+        broadcastMembers(room);
+        break;
+      }
+      case 'rtc': {
+        // Voice chat signaling: passed on to one member of the same room, unread.
+        // The audio itself never goes through this server.
+        if (!msg.data || typeof msg.data !== 'object') break;
+        for (const client of wss.clients) {
+          if (client !== ws && client.id === msg.to && client.roomId === room.id) {
+            send(client, { t: 'rtc', from: ws.id, data: msg.data });
+            break;
+          }
+        }
         break;
       }
       case 'chat': {
