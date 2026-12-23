@@ -6,4 +6,5 @@
 
 # WebRTC: native code looks these classes up by name
 -keep class org.webrtc.** { *; }
+-keep class org.jni_zero.** { *; }
 -dontwarn org.webrtc.**
