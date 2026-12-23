@@ -75,7 +75,8 @@ The audio goes directly between devices over WebRTC, not through the WeWe server
 Each speaker sends to every listener, which suits small groups (up to about 6 people).
 
 Cameras (📷) work the same way, over their own connections. On an upright phone they share a
-strip as wide as the screen and a third of its height. Each camera uses up to 0.5 Mbit/s per
+strip as wide as the screen and a third of its height; sideways and in fullscreen they sit
+beside the movie, never over it. Each camera uses up to 0.5 Mbit/s per
 viewer. 🔊 sets the volume of the movie and of the voices separately.
 
 Some networks, mobile data in particular, block direct connections. Then WeWe says

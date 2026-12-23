@@ -147,6 +147,10 @@ class PlayerActivity : AppCompatActivity(), SyncClient.Listener, PlayerGestures.
 
     /** Cameras on screen by member id; null is my own. */
     private val camTiles = linkedMapOf<String?, CamTile>()
+
+    /** Space the cameras take from the movie, see [placeCams]. */
+    private var camsLeft = 0
+    private var camsTop = 0
     private val inRoom get() = sync?.joined == true
 
     private val hideControls = Runnable { setControlsVisible(false) }
@@ -1017,31 +1021,43 @@ class PlayerActivity : AppCompatActivity(), SyncClient.Listener, PlayerGestures.
     }
 
     /**
-     * Upright, the cameras share a strip as wide as the phone and a third of its height, with the
-     * chat panel below it. Sideways that would hide the movie, so they sit in the top left corner,
-     * still a third of the height but at most half the width.
+     * The cameras never cover the movie. Upright, they share a strip on top as wide as the phone
+     * and a third of its height, with the movie or the chat panel below it. Sideways, they are
+     * stacked in a column on the left, a quarter of the width, and the movie gets the rest.
      */
     private fun placeCams() {
         val root = findViewById<View>(R.id.root)
         val n = camTiles.size
         cams.visibility = if (n == 0) View.GONE else View.VISIBLE
         val upright = root.height >= root.width
-        val height = root.height / 3
-        syncPanel.layoutParams = (syncPanel.layoutParams as FrameLayout.LayoutParams).apply {
-            topMargin = if (n > 0 && upright) height else 0
+        val width = if (upright) root.width else root.width / 4
+        val height = if (upright) root.height / 3 else root.height
+        camsLeft = if (n > 0 && !upright) width else 0
+        camsTop = if (n > 0 && upright) height else 0
+        for (view in listOf<View>(playerView, controls, findViewById(R.id.gestureLayer), findViewById(R.id.reactionLayer))) {
+            view.layoutParams = (view.layoutParams as FrameLayout.LayoutParams).apply {
+                leftMargin = camsLeft
+                topMargin = camsTop
+            }
         }
+        syncPanel.layoutParams = (syncPanel.layoutParams as FrameLayout.LayoutParams).apply { topMargin = camsTop }
+        placeChatPops()
         if (n == 0) return
-        val cols = if (n <= 3) n else (n + 1) / 2
-        val rows = (n + cols - 1) / cols
-        val width = if (upright) root.width else minOf(height / rows * 4 / 3 * cols, root.width / 2)
         cams.layoutParams = cams.layoutParams.apply {
             this.width = width
             this.height = height
         }
+        val long = if (n <= 3) n else (n + 1) / 2 // tiles along the strip or column
+        val cols = if (upright) long else (n + long - 1) / long
+        val rows = if (upright) (n + long - 1) / long else long
+        val tileW = width / cols
+        // In the column, one or two people don't need tall, narrow pictures.
+        val tileH = if (upright) height / rows else minOf(height / rows, tileW * 4 / 3)
+        val top = (height - tileH * rows) / 2
         camTiles.values.forEachIndexed { i, tile ->
-            tile.view.layoutParams = FrameLayout.LayoutParams(width / cols, height / rows, Gravity.TOP or Gravity.LEFT).apply {
-                leftMargin = i % cols * (width / cols)
-                topMargin = i / cols * (height / rows)
+            tile.view.layoutParams = FrameLayout.LayoutParams(tileW, tileH, Gravity.TOP or Gravity.LEFT).apply {
+                leftMargin = i % cols * tileW
+                topMargin = top + i / cols * tileH
             }
         }
     }
@@ -1132,9 +1148,10 @@ class PlayerActivity : AppCompatActivity(), SyncClient.Listener, PlayerGestures.
      */
     private fun placeChatPops() {
         val panel = if (syncPanel.visibility == View.VISIBLE) syncPanel.layoutParams.width else 0
-        val fits = panel == 0 || syncPanel.rootView.width - panel >= dp(340)
+        val fits = panel == 0 || syncPanel.rootView.width - panel - camsLeft >= dp(340)
         chatPops.visibility = if (fits) View.VISIBLE else View.INVISIBLE
-        chatPops.translationX = -panel / 2f
+        chatPops.translationX = (camsLeft - panel) / 2f
+        chatPops.translationY = camsTop.toFloat()
     }
 
     override fun onReaction(from: String, emoji: String) = floatReaction(emoji, from)
