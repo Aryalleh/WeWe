@@ -74,6 +74,9 @@ import app.wewe.sync.randomRoomId
 import com.google.android.material.textfield.TextInputEditText
 import org.json.JSONArray
 import org.json.JSONObject
+import org.webrtc.RendererCommon
+import org.webrtc.SurfaceViewRenderer
+import org.webrtc.VideoTrack
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -106,6 +109,7 @@ class PlayerActivity : AppCompatActivity(), SyncClient.Listener, PlayerGestures.
     private lateinit var membersToggle: TextView
     private lateinit var membersScroll: View
     private lateinit var chatPops: LinearLayout
+    private lateinit var cams: FrameLayout
 
     // Media
     private lateinit var videoUri: Uri
@@ -137,6 +141,12 @@ class PlayerActivity : AppCompatActivity(), SyncClient.Listener, PlayerGestures.
     private var startRunnable: Runnable? = null
     private var voice: VoiceChat? = null
     private var micBeforeStop = false
+    private var camBeforeStop = false
+
+    private class CamTile(val view: FrameLayout, val renderer: SurfaceViewRenderer, val track: VideoTrack)
+
+    /** Cameras on screen by member id; null is my own. */
+    private val camTiles = linkedMapOf<String?, CamTile>()
     private val inRoom get() = sync?.joined == true
 
     private val hideControls = Runnable { setControlsVisible(false) }
@@ -167,6 +177,11 @@ class PlayerActivity : AppCompatActivity(), SyncClient.Listener, PlayerGestures.
         else showBanner("Allow the microphone in Settings → Apps → WeWe to talk", 5000)
     }
 
+    private val askCam = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) voice?.setCam(true)
+        else showBanner("Allow the camera in Settings → Apps → WeWe to be seen", 5000)
+    }
+
     private val pickVideo = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) openVideo(uri, null)
     }
@@ -189,6 +204,7 @@ class PlayerActivity : AppCompatActivity(), SyncClient.Listener, PlayerGestures.
         player = ExoPlayer.Builder(this).build()
         playerView.player = player
         player.addListener(playerListener)
+        player.volume = prefs.movieVolume
         player.setMediaItem(buildMediaItem(), prefs.resumePosition(videoUri))
         player.prepare()
         player.playWhenReady = true
@@ -251,15 +267,19 @@ class PlayerActivity : AppCompatActivity(), SyncClient.Listener, PlayerGestures.
         started = true
         if (micBeforeStop) voice?.setMic(true)
         micBeforeStop = false
+        if (camBeforeStop) voice?.setCam(true)
+        camBeforeStop = false
         roomState?.let { applyState(it, force = true) }
     }
 
     override fun onStop() {
         super.onStop()
         started = false
-        // Nobody expects to be heard after leaving the app; Android would mute us anyway.
+        // Nobody expects to be heard or seen after leaving the app; Android would cut us off anyway.
         micBeforeStop = voice?.micOn == true
         voice?.setMic(false)
+        camBeforeStop = voice?.camOn == true
+        voice?.setCam(false)
         player.pause()
         saveResume()
     }
@@ -312,6 +332,7 @@ class PlayerActivity : AppCompatActivity(), SyncClient.Listener, PlayerGestures.
         membersToggle = findViewById(R.id.membersToggle)
         membersScroll = findViewById(R.id.membersScroll)
         chatPops = findViewById(R.id.chatPops)
+        cams = findViewById(R.id.cams)
 
         findViewById<TextView>(R.id.title).text = videoTitle
         findViewById<View>(R.id.gestureLayer).setOnTouchListener(PlayerGestures(this, this))
@@ -325,6 +346,7 @@ class PlayerActivity : AppCompatActivity(), SyncClient.Listener, PlayerGestures.
         findViewById<View>(R.id.btnAspect).setOnClickListener { cycleResize() }
         findViewById<View>(R.id.btnRotate).setOnClickListener { rotate() }
         speedText.setOnClickListener { showSpeedDialog() }
+        findViewById<View>(R.id.btnVolumes).setOnClickListener { showVolumeDialog() }
         findViewById<View>(R.id.btnAudio).setOnClickListener { showTrackDialog(C.TRACK_TYPE_AUDIO) }
         findViewById<View>(R.id.btnSubs).setOnClickListener { showTrackDialog(C.TRACK_TYPE_TEXT) }
         findViewById<View>(R.id.btnTogether).setOnClickListener {
@@ -339,8 +361,13 @@ class PlayerActivity : AppCompatActivity(), SyncClient.Listener, PlayerGestures.
         membersToggle.setOnClickListener { showMembers(membersScroll.visibility != View.VISIBLE) }
         findViewById<View>(R.id.btnMic).setOnClickListener { toggleMic(); scheduleHide() }
         findViewById<View>(R.id.btnPanelMic).setOnClickListener { toggleMic() }
+        findViewById<View>(R.id.btnCam).setOnClickListener { toggleCam(); scheduleHide() }
+        findViewById<View>(R.id.btnPanelCam).setOnClickListener { toggleCam() }
         fitPanelToKeyboard()
         syncPanel.rootView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> placeChatPops() }
+        findViewById<View>(R.id.root).addOnLayoutChangeListener { v, l, t, r, b, oldL, oldT, oldR, oldB ->
+            if (r - l != oldR - oldL || b - t != oldB - oldT) v.post { placeCams() }
+        }
         val chatInput = findViewById<EditText>(R.id.chatInput)
         val sendChat = {
             val t = chatInput.text.toString().trim()
@@ -559,6 +586,38 @@ class PlayerActivity : AppCompatActivity(), SyncClient.Listener, PlayerGestures.
                 speedText.text = "$s×"
             }
             .show()
+    }
+
+    /** Two volumes on top of the phone's own: the movie's and everyone's voices. */
+    private fun showVolumeDialog() {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(12), dp(24), 0)
+        }
+        fun slider(label: String, value: Float, onChange: (Float) -> Unit) {
+            val title = TextView(this).apply {
+                text = "$label  ${(value * 100).roundToInt()}%"
+                setTextColor(color(R.color.text))
+                setPadding(0, dp(12), 0, dp(4))
+            }
+            box.addView(title)
+            box.addView(SeekBar(this).apply {
+                max = 100
+                progress = (value * 100).roundToInt()
+                contentDescription = label
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(sb: SeekBar, progress: Int, fromUser: Boolean) {
+                        title.text = "$label  $progress%"
+                        onChange(progress / 100f)
+                    }
+                    override fun onStartTrackingTouch(sb: SeekBar) {}
+                    override fun onStopTrackingTouch(sb: SeekBar) {}
+                })
+            })
+        }
+        slider("🎬 Movie", prefs.movieVolume) { prefs.movieVolume = it; player.volume = it }
+        slider("🎤 Voices", prefs.voiceVolume) { prefs.voiceVolume = it; voice?.volume = it.toDouble() }
+        AlertDialog.Builder(this).setTitle("Volume").setView(box).setPositiveButton(android.R.string.ok, null).show()
     }
 
     // ------------------------------------------------------------------ tracks & subtitles
@@ -785,9 +844,11 @@ class PlayerActivity : AppCompatActivity(), SyncClient.Listener, PlayerGestures.
             return
         }
         sync = client
-        voice = VoiceChat(applicationContext, client, this)
+        voice = VoiceChat(applicationContext, client, this).apply { volume = prefs.voiceVolume.toDouble() }
         onMicChanged(false)
+        onCamChanged(false)
         findViewById<View>(R.id.btnMic).visibility = View.VISIBLE
+        findViewById<View>(R.id.btnCam).visibility = View.VISIBLE
         findViewById<TextView>(R.id.roomName).text = room
         findViewById<LinearLayout>(R.id.chatList).removeAllViews()
         syncStatus.visibility = View.VISIBLE
@@ -800,6 +861,7 @@ class PlayerActivity : AppCompatActivity(), SyncClient.Listener, PlayerGestures.
         voice?.close()
         voice = null
         findViewById<View>(R.id.btnMic).visibility = View.GONE
+        findViewById<View>(R.id.btnCam).visibility = View.GONE
         sync?.close()
         sync = null
         roomState = null
@@ -837,13 +899,15 @@ class PlayerActivity : AppCompatActivity(), SyncClient.Listener, PlayerGestures.
         membersToggle.text = "$arrow  WATCHING · ${members.size}" + if (talking.isEmpty()) "" else " · 🎤 $talking"
     }
 
-    /** Keeps the chat above the keyboard, and on a sideways phone drops everything but the chat. */
+    private val landscape get() = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+    /** Keeps the chat above the keyboard, and where that leaves little room, drops everything but the chat. */
     private fun fitPanelToKeyboard() {
         val padding = syncPanel.paddingBottom
         ViewCompat.setOnApplyWindowInsetsListener(syncPanel) { v, insets ->
             val keyboard = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
             v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, padding + keyboard)
-            val cramped = keyboard > 0 && resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+            val cramped = keyboard > 0 && (landscape || camTiles.isNotEmpty())
             for (id in intArrayOf(R.id.panelHeader, R.id.membersRow, R.id.emojiRow)) {
                 findViewById<View>(id).visibility = if (cramped) View.GONE else View.VISIBLE
             }
@@ -880,12 +944,107 @@ class PlayerActivity : AppCompatActivity(), SyncClient.Listener, PlayerGestures.
         else showBanner("🎤 Mic on. $deaf can't hear you until they update WeWe", 5000)
     }
 
-    override fun onVoiceUnreachable(memberId: String) {
+    override fun onUnreachable(memberId: String, camera: Boolean) {
         val name = members.find { it.id == memberId }?.name ?: return
-        showBanner("⚠ Can't connect your voice to $name. Still trying…", 5000)
+        showBanner("⚠ Can't connect your ${if (camera) "camera" else "voice"} to $name. Still trying…", 5000)
     }
 
     override fun onMicError() = showBanner("⚠ Couldn't use the microphone. Is another app using it?", 4000)
+
+    // ---- Cameras
+
+    private fun toggleCam() {
+        val v = voice ?: return
+        when {
+            v.camOn -> v.setCam(false)
+            !inRoom -> showBanner("Not connected yet. Try again in a moment")
+            members.none { it.id == sync?.myId && it.camera } ->
+                showBanner("This server doesn't support cameras yet. Update the server", 4000)
+            ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED -> v.setCam(true)
+            else -> askCam.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    override fun onCamChanged(on: Boolean) {
+        for (id in intArrayOf(R.id.btnCam, R.id.btnPanelCam)) {
+            findViewById<ImageButton>(id).apply {
+                setImageResource(if (on) R.drawable.ic_cam else R.drawable.ic_cam_off)
+                imageTintList = ColorStateList.valueOf(if (on) color(R.color.ok) else 0xFFFFFFFF.toInt())
+                contentDescription = if (on) "Turn camera off" else "Turn camera on"
+            }
+        }
+        if (!on) return
+        val blind = members.filter { !it.camera }.joinToString { it.name }
+        if (blind.isEmpty()) showBanner("📷 Camera on. Everyone in the room can see you")
+        else showBanner("📷 Camera on. $blind can't see you until they update WeWe", 5000)
+    }
+
+    override fun onCamError() = showBanner("⚠ Couldn't use the camera. Is another app using it?", 4000)
+
+    override fun onVideo(memberId: String?, track: VideoTrack) {
+        val context = voice?.eglContext ?: return
+        onVideoEnded(memberId)
+        val renderer = SurfaceViewRenderer(this).apply {
+            init(context, null)
+            setZOrderMediaOverlay(true) // above the movie, below the controls
+            setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
+            setMirror(memberId == null)
+        }
+        val name = TextView(this).apply {
+            text = if (memberId == null) "You" else members.find { it.id == memberId }?.name ?: ""
+            setTextColor(0xFFFFFFFF.toInt())
+            textSize = 12f
+            maxLines = 1
+            setBackgroundResource(R.drawable.bg_chip)
+            setPadding(dp(8), dp(2), dp(8), dp(2))
+        }
+        val tile = FrameLayout(this).apply {
+            addView(renderer, FrameLayout.LayoutParams(-1, -1))
+            addView(name, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply { setMargins(dp(6), 0, dp(6), dp(6)) })
+        }
+        camTiles[memberId] = CamTile(tile, renderer, track)
+        cams.addView(tile)
+        track.addSink(renderer)
+        placeCams()
+    }
+
+    override fun onVideoEnded(memberId: String?) {
+        val tile = camTiles.remove(memberId) ?: return
+        tile.track.removeSink(tile.renderer)
+        cams.removeView(tile.view)
+        tile.renderer.release()
+        placeCams()
+    }
+
+    /**
+     * Upright, the cameras share a strip as wide as the phone and a third of its height, with the
+     * chat panel below it. Sideways that would hide the movie, so they sit in the top left corner,
+     * still a third of the height but at most half the width.
+     */
+    private fun placeCams() {
+        val root = findViewById<View>(R.id.root)
+        val n = camTiles.size
+        cams.visibility = if (n == 0) View.GONE else View.VISIBLE
+        val upright = root.height >= root.width
+        val height = root.height / 3
+        syncPanel.layoutParams = (syncPanel.layoutParams as FrameLayout.LayoutParams).apply {
+            topMargin = if (n > 0 && upright) height else 0
+        }
+        if (n == 0) return
+        val cols = if (n <= 3) n else (n + 1) / 2
+        val rows = (n + cols - 1) / cols
+        val width = if (upright) root.width else minOf(height / rows * 4 / 3 * cols, root.width / 2)
+        cams.layoutParams = cams.layoutParams.apply {
+            this.width = width
+            this.height = height
+        }
+        camTiles.values.forEachIndexed { i, tile ->
+            tile.view.layoutParams = FrameLayout.LayoutParams(width / cols, height / rows, Gravity.TOP or Gravity.LEFT).apply {
+                leftMargin = i % cols * (width / cols)
+                topMargin = i / cols * (height / rows)
+            }
+        }
+    }
 
     override fun onRtc(from: String, data: JSONObject) {
         voice?.onSignal(from, data)
@@ -1001,7 +1160,7 @@ class PlayerActivity : AppCompatActivity(), SyncClient.Listener, PlayerGestures.
                 setPadding(dp(10), dp(8), dp(10), dp(8))
                 layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) }
                 addView(TextView(context).apply {
-                    text = m.name + (if (m.mic) " 🎤" else "") + if (isMe) "  (you)" else ""
+                    text = m.name + (if (m.mic) " 🎤" else "") + (if (m.cam) " 📷" else "") + if (isMe) "  (you)" else ""
                     setTextColor(color(R.color.text))
                     setTypeface(typeface, android.graphics.Typeface.BOLD)
                 })

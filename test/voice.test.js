@@ -65,6 +65,16 @@ test('members show who has their mic on and who supports voice', async () => {
   assert.deepStrictEqual(members.map((m) => [m.name, m.voice, m.mic]), [['Ann', true, true], ['Old', false, false]]);
 });
 
+test('members show who has their camera on; clients without camera support stay off', async () => {
+  const ann = await join('cam-a', 'Ann', { voice: true, camera: true });
+  const old = await join('cam-a', 'Old'); // voice only, like app 0.4.1
+  const update = old.next((m) => m.t === 'members' && m.members.some((x) => x.cam));
+  old.send({ t: 'cam', on: true });
+  ann.send({ t: 'cam', on: true });
+  const { members } = await update;
+  assert.deepStrictEqual(members.map((m) => [m.name, m.camera, m.cam, m.mic]), [['Ann', true, true, false], ['Old', false, false, false]]);
+});
+
 test('ICE servers: STUN by default, expiring TURN logins from a shared secret', () => {
   assert.strictEqual(iceServers({}).length, 1);
   assert.deepStrictEqual(iceServers({ STUN_URLS: '' }), []);

@@ -87,7 +87,7 @@
       app.reconnectDelay = 500;
       // Burst of pings for fast clock calibration, then keep sampling.
       for (let i = 0; i < 8; i++) setTimeout(ping, i * 120);
-      send({ t: 'join', room: app.roomId, name: app.name, voice: true });
+      send({ t: 'join', room: app.roomId, name: app.name, voice: true, camera: true });
     });
     ws.addEventListener('message', (e) => {
       let msg;
@@ -378,7 +378,20 @@
   $('back10').addEventListener('click', () => seekTo(currentPos() - 10));
   $('fwd10').addEventListener('click', () => seekTo(currentPos() + 10));
   $('rate').addEventListener('change', (e) => send({ t: 'control', action: 'rate', rate: Number(e.target.value) }));
-  $('volume').addEventListener('input', (e) => { video.volume = Number(e.target.value); video.muted = false; });
+
+  // Two volumes: the movie's and everyone's voices. Both are remembered on this device.
+  const volBtn = $('volBtn');
+  volBtn.addEventListener('click', () => volBtn.setAttribute('aria-expanded', String(volBtn.getAttribute('aria-expanded') !== 'true')));
+  function volumeSlider(id, apply) {
+    const slider = $(id);
+    try { slider.value = localStorage.getItem(`wewe:${id}`) ?? '1'; } catch {}
+    apply(Number(slider.value));
+    slider.addEventListener('input', () => {
+      apply(Number(slider.value));
+      try { localStorage.setItem(`wewe:${id}`, slider.value); } catch {}
+    });
+  }
+  volumeSlider('volume', (v) => { video.volume = v; video.muted = false; });
   $('fsBtn').addEventListener('click', toggleFullscreen);
 
   const seek = $('seek');
@@ -412,6 +425,7 @@
     else if (e.key === 'ArrowRight') { e.preventDefault(); seekTo(currentPos() + 10); }
     else if (e.key === 'f') toggleFullscreen();
     else if (e.key === 'v') toggleMic();
+    else if (e.key === 'c' && !e.ctrlKey && !e.metaKey) toggleCam();
     else if (e.key === 'm') video.muted = !video.muted;
   });
 
@@ -468,6 +482,7 @@
         ${m.file ? '<div class="file"></div>' : ''}`;
       li.querySelector('.name').textContent = m.name;
       if (m.mic) li.querySelector('.name').append(' 🎤');
+      if (m.cam) li.querySelector('.name').append(' 📷');
       if (isMe) li.querySelector('.name').insertAdjacentHTML('beforeend', ' <span class="me">(you)</span>');
       if (m.file) li.querySelector('.file').textContent = m.file.name;
       ul.appendChild(li);
@@ -510,7 +525,7 @@
   $('lengthRepick').addEventListener('click', () => { ackLengths(); $('fileInput').click(); });
   lengthDialog.addEventListener('cancel', () => { for (const k of pendingAcks) app.ackedMismatches.add(k); pendingAcks = []; });
 
-  // ---------- Voice ----------
+  // ---------- Voice & camera ----------
   const memberName = (id) => app.members.find((m) => m.id === id)?.name || 'someone';
   const voice = window.createVoice({
     send,
@@ -524,26 +539,78 @@
       else if (deaf.length) showBanner(`🎤 Mic on. ${deaf.join(', ')} can't hear you until they update WeWe`, 5000);
       else showBanner('🎤 Mic on. Everyone in the room can hear you', 2500);
     },
-    onUnreachable: (id) => showBanner(`⚠ Can't connect your voice to ${memberName(id)}. Still trying…`, 5000),
+    onCam(on) {
+      for (const b of document.querySelectorAll('.cam-btn')) {
+        b.setAttribute('aria-pressed', String(on));
+        b.title = `Turn ${on ? 'off' : 'on'} your camera (c)`;
+      }
+      const blind = app.members.filter((m) => !m.camera).map((m) => m.name);
+      if (!on) showBanner('Camera off', 1500);
+      else if (blind.length) showBanner(`📷 Camera on. ${blind.join(', ')} can't see you until they update WeWe`, 5000);
+      else showBanner('📷 Camera on. Everyone in the room can see you', 2500);
+    },
+    onVideo: showCam,
+    onUnreachable: (id, kind) =>
+      showBanner(`⚠ Can't connect your ${kind === 'cam' ? 'camera' : 'voice'} to ${memberName(id)}. Still trying…`, 5000),
     onBlocked(audio) {
       showBanner('🔊 Tap anywhere to hear the others', 5000);
       document.addEventListener('click', () => audio.play().catch(() => {}), { once: true });
     },
   });
 
-  async function toggleMic() {
+  async function toggleMedia(toggle, device) {
     try {
-      await voice.toggleMic();
+      await toggle();
     } catch (err) {
       const why = {
-        NotAllowedError: 'Allow microphone access for this site in your browser, then try again',
-        NotFoundError: 'No microphone found',
-        NotSupportedError: 'Voice needs an HTTPS address and an up-to-date browser',
+        NotAllowedError: `Allow ${device} access for this site in your browser, then try again`,
+        NotFoundError: `No ${device} found`,
+        NotSupportedError: `The ${device} needs an HTTPS address and an up-to-date browser`,
       }[err.name];
-      showBanner(`⚠ ${why || "Couldn't start the microphone"}`, 5000);
+      showBanner(`⚠ ${why || `Couldn't start the ${device}`}`, 5000);
     }
   }
+  volumeSlider('voiceVolume', voice.setVolume);
+
+  const toggleMic = () => toggleMedia(voice.toggleMic, 'microphone');
+  const toggleCam = () => toggleMedia(voice.toggleCam, 'camera');
   for (const b of document.querySelectorAll('.mic-btn')) b.addEventListener('click', toggleMic);
+  for (const b of document.querySelectorAll('.cam-btn')) b.addEventListener('click', toggleCam);
+
+  const cams = $('cams');
+  const camTiles = new Map(); // memberId, or null for mine -> tile
+
+  /** Adds, replaces or (without a stream) removes someone's picture. */
+  function showCam(id, stream) {
+    camTiles.get(id)?.remove();
+    camTiles.delete(id);
+    if (stream) {
+      const tile = document.createElement('div');
+      tile.className = id === null ? 'cam mine' : 'cam';
+      const v = document.createElement('video');
+      v.muted = true; // voices come over their own connection
+      v.autoplay = true;
+      v.playsInline = true;
+      v.srcObject = stream;
+      const name = document.createElement('span');
+      name.textContent = id === null ? 'You' : memberName(id);
+      tile.append(v, name);
+      camTiles.set(id, tile);
+      cams.appendChild(tile);
+      v.play().catch(() => {});
+    }
+    const n = camTiles.size;
+    cams.classList.toggle('hidden', n === 0);
+    cams.style.setProperty('--cols', n <= 3 ? Math.max(n, 1) : Math.ceil(n / 2));
+    $('roomScreen').classList.toggle('with-cams', n > 0);
+  }
+
+  // Only the player goes fullscreen, so the cameras move into it and back out.
+  document.addEventListener('fullscreenchange', () => {
+    if (document.fullscreenElement) wrap.appendChild(cams);
+    else $('stage').after(cams);
+    for (const v of cams.querySelectorAll('video')) v.play().catch(() => {}); // moving pauses them
+  });
 
   // ---------- Chat & reactions ----------
   /** Shows a message over the movie, for when the chat itself is hidden or small. */

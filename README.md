@@ -41,8 +41,8 @@ own local copy and follows that timeline.
    ("Watch anyway" / "Pick another file"), and they can still watch
    together after dismissing it.
 
-Also included: voice chat, text chat, emoji reactions, subtitles (.srt/.vtt loaded locally),
-playback speed, invite links, keyboard shortcuts (space, ←/→, f, m, v), and
+Also included: voice chat, cameras, separate volumes for the movie and voices, text chat, emoji reactions, subtitles (.srt/.vtt loaded locally),
+playback speed, invite links, keyboard shortcuts (space, ←/→, f, m, v, c), and
 automatic reconnect.
 
 ## Run it
@@ -73,6 +73,10 @@ movie through your microphone.
 
 The audio goes directly between devices over WebRTC, not through the WeWe server.
 Each speaker sends to every listener, which suits small groups (up to about 6 people).
+
+Cameras (📷) work the same way, over their own connections. On an upright phone they share a
+strip as wide as the screen and a third of its height. Each camera uses up to 0.5 Mbit/s per
+viewer. 🔊 sets the volume of the movie and of the voices separately.
 
 Some networks, mobile data in particular, block direct connections. Then WeWe says
 "Can't connect your voice to …", and you need a TURN relay such as

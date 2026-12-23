@@ -191,7 +191,7 @@ wss.on('connection', (ws) => {
       }
       ws.roomId = roomId;
       ws.name = name;
-      room.addMember(ws.id, name, { voice: msg.voice === true });
+      room.addMember(ws.id, name, { voice: msg.voice === true, camera: msg.camera === true });
       send(ws, {
         t: 'welcome',
         id: ws.id,
@@ -250,9 +250,14 @@ wss.on('connection', (ws) => {
         broadcastMembers(room);
         break;
       }
+      case 'cam': {
+        room.setCam(ws.id, msg.on);
+        broadcastMembers(room);
+        break;
+      }
       case 'rtc': {
-        // Voice chat signaling: passed on to one member of the same room, unread.
-        // The audio itself never goes through this server.
+        // Voice and camera signaling: passed on to one member of the same room, unread.
+        // The audio and video never go through this server.
         if (!msg.data || typeof msg.data !== 'object') break;
         for (const client of wss.clients) {
           if (client !== ws && client.id === msg.to && client.roomId === room.id) {

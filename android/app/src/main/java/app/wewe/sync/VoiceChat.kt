@@ -11,24 +11,35 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.webrtc.AudioSource
 import org.webrtc.AudioTrack
+import org.webrtc.Camera2Enumerator
+import org.webrtc.CameraVideoCapturer
 import org.webrtc.DataChannel
+import org.webrtc.DefaultVideoDecoderFactory
+import org.webrtc.DefaultVideoEncoderFactory
+import org.webrtc.EglBase
 import org.webrtc.IceCandidate
 import org.webrtc.MediaConstraints
 import org.webrtc.MediaStream
+import org.webrtc.MediaStreamTrack
 import org.webrtc.PeerConnection
 import org.webrtc.PeerConnectionFactory
+import org.webrtc.RtpParameters
 import org.webrtc.RtpTransceiver
 import org.webrtc.SdpObserver
 import org.webrtc.SessionDescription
+import org.webrtc.SurfaceTextureHelper
+import org.webrtc.VideoSource
+import org.webrtc.VideoTrack
 import org.webrtc.audio.JavaAudioDeviceModule
 import java.util.UUID
 
 /**
- * Voice chat over WebRTC, speaking the same protocol as `public/voice.js`.
+ * Voice and camera over WebRTC, speaking the same protocol as `public/voice.js`.
  *
- * Whoever turns their mic on opens one send-only connection to every other member, and
- * closes them all when the mic goes off. Listeners just answer. Audio goes directly
- * between devices; the server only passes on the connection messages.
+ * Microphone and camera are two separate [Channel]s that work the same way. Whoever turns
+ * one on opens one send-only connection to every other member, and closes them all when it
+ * goes off. The others just answer. Sound and picture go directly between devices; the
+ * server only passes on the connection messages.
  *
  * Use from the main thread only. WebRTC's own callbacks are moved there.
  */
@@ -39,121 +50,146 @@ class VoiceChat(
 ) {
     interface Listener {
         fun onMicChanged(on: Boolean)
+        fun onCamChanged(on: Boolean)
+        /** A picture to show. [memberId] is null for my own camera. */
+        fun onVideo(memberId: String?, track: VideoTrack)
+        /** The picture is about to go away: stop using its track before returning. */
+        fun onVideoEnded(memberId: String?)
         /** No connection to this member could be made. It keeps retrying. */
-        fun onVoiceUnreachable(memberId: String)
+        fun onUnreachable(memberId: String, camera: Boolean)
         fun onMicError()
+        fun onCamError()
     }
 
-    private class Peer(val id: String, val sid: String, val outgoing: Boolean) {
+    private class Peer(val id: String, val sid: String) {
         var pc: PeerConnection? = null
         var ready = false // remote description set, so candidates can be added
         var closed = false
         val queue = mutableListOf<IceCandidate>()
         var timeout: Runnable? = null
+        var track: MediaStreamTrack? = null // what I receive; belongs to pc
     }
 
     private val main = Handler(Looper.getMainLooper())
     private var audioModule: JavaAudioDeviceModule? = null
     private var factory: PeerConnectionFactory? = null
+    private var egl: EglBase? = null
     private var iceServers: List<PeerConnection.IceServer> = emptyList()
     private var myId: String? = null
     private var members: List<Member> = emptyList()
-    private val outgoing = mutableMapOf<String, Peer>() // members hearing me
-    private val incoming = mutableMapOf<String, Peer>() // members I hear
-    private val warned = mutableSetOf<String>()
+    private val mic = Channel(camera = false)
+    private val cam = Channel(camera = true)
     private var micSource: AudioSource? = null
-    private var micTrack: AudioTrack? = null
+    private var camSource: VideoSource? = null
+    private var capturer: CameraVideoCapturer? = null
+    private var captureHelper: SurfaceTextureHelper? = null
     private var closed = false
 
     /** False until a server that knows about voice chat has welcomed us. */
     var supported = false
         private set
-    val micOn get() = micTrack != null
+    val micOn get() = mic.mine != null
+    val camOn get() = cam.mine != null
 
-    // ---- Talking
+    /** For the views that show the pictures. Valid until [close]. */
+    val eglContext: EglBase.Context get() = egl().eglBaseContext
+
+    /** Volume of everyone's voices, 0..1. The movie has its own. */
+    var volume = 1.0
+        set(v) {
+            field = v
+            for (peer in mic.incoming.values) (peer.track as? AudioTrack)?.setVolume(v)
+        }
+
+    // ---- My microphone and camera
 
     /** Turning the mic on needs the RECORD_AUDIO permission to be granted already. */
     fun setMic(on: Boolean) {
         if (closed || on == micOn) return
         if (on) {
-            val f = factory()
-            val source = f.createAudioSource(MediaConstraints())
+            val source = factory().createAudioSource(MediaConstraints())
             micSource = source
-            micTrack = f.createAudioTrack("mic", source)
-            warned.clear()
+            mic.start(factory().createAudioTrack("mic", source))
         } else {
-            closeAll(outgoing)
-            micTrack?.dispose()
-            micTrack = null
+            mic.stop()
             micSource?.dispose()
             micSource = null
         }
         sync.setMic(on)
         listener.onMicChanged(on)
-        syncOutgoing()
+        mic.syncOutgoing()
     }
 
-    /** Matches outgoing connections to who is in the room right now. */
-    private fun syncOutgoing() {
-        if (closed) return
-        val listeners = if (micOn) members.filter { it.voice && it.id != myId }.map { it.id }.toSet() else emptySet()
-        for (id in outgoing.keys - listeners) closePeer(outgoing, id)
-        for (id in listeners - outgoing.keys) call(id)
+    /** Turning the camera on needs the CAMERA permission to be granted already. */
+    fun setCam(on: Boolean) {
+        if (closed || on == camOn) return
+        if (on) {
+            val capturer = createCapturer() ?: return listener.onCamError()
+            val helper = SurfaceTextureHelper.create("camera", eglContext)
+            val source = factory().createVideoSource(false)
+            capturer.initialize(helper, context, source.capturerObserver)
+            capturer.startCapture(CAM_WIDTH, CAM_HEIGHT, CAM_FPS)
+            this.capturer = capturer
+            captureHelper = helper
+            camSource = source
+            val track = factory().createVideoTrack("cam", source)
+            cam.start(track)
+            listener.onVideo(null, track)
+        } else {
+            listener.onVideoEnded(null)
+            try {
+                capturer?.stopCapture()
+            } catch (e: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
+            capturer?.dispose()
+            capturer = null
+            cam.stop()
+            camSource?.dispose()
+            camSource = null
+            captureHelper?.dispose()
+            captureHelper = null
+        }
+        sync.setCam(on)
+        listener.onCamChanged(on)
+        cam.syncOutgoing()
     }
 
-    private fun call(id: String) {
-        val track = micTrack ?: return
-        val peer = createPeer(outgoing, id, UUID.randomUUID().toString())
-        val timeout = Runnable { callFailed(peer) }
-        peer.timeout = timeout
-        main.postDelayed(timeout, CONNECT_TIMEOUT_MS)
-        val pc = peer.pc ?: return
-        pc.addTransceiver(
-            track,
-            RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.SEND_ONLY, listOf("voice")),
-        )
-        pc.createOffer(Sdp(peer, onFailure = { callFailed(peer) }) { sendLocal(peer, it!!) }, MediaConstraints())
+    private fun createCapturer(): CameraVideoCapturer? {
+        val cameras = Camera2Enumerator(context)
+        val names = cameras.deviceNames
+        val name = names.firstOrNull { cameras.isFrontFacing(it) } ?: names.firstOrNull() ?: return null
+        return cameras.createCapturer(name, object : CameraVideoCapturer.CameraEventsHandler {
+            override fun onCameraError(message: String?) = camFailed()
+            override fun onCameraDisconnected() = camFailed() // another app took it
+            override fun onCameraFreezed(message: String?) = camFailed()
+            override fun onCameraOpening(name: String?) {}
+            override fun onFirstFrameAvailable() {}
+            override fun onCameraClosed() {}
+        })
     }
 
-    private fun callFailed(peer: Peer) {
-        if (peer.closed) return
-        if (warned.add(peer.id)) listener.onVoiceUnreachable(peer.id)
-        closePeer(outgoing, peer.id)
-        main.postDelayed({ syncOutgoing() }, RETRY_MS)
+    private fun micFailed() {
+        main.post {
+            if (closed || !micOn) return@post
+            setMic(false)
+            listener.onMicError()
+        }
     }
 
-    // ---- Listening
-
-    private fun answer(from: String, sid: String, sdp: String) {
-        val peer = createPeer(incoming, from, sid)
-        val giveUp = { closePeer(incoming, from) }
-        val pc = peer.pc ?: return giveUp()
-        pc.setRemoteDescription(
-            Sdp(peer, giveUp) {
-                remoteReady(peer)
-                pc.createAnswer(Sdp(peer, giveUp) { sendLocal(peer, it!!) }, MediaConstraints())
-            },
-            SessionDescription(SessionDescription.Type.OFFER, sdp),
-        )
+    private fun camFailed() {
+        main.post {
+            if (closed || !camOn) return@post
+            setCam(false)
+            listener.onCamError()
+        }
     }
 
     // ---- Messages from the server
 
     fun onSignal(from: String, data: JSONObject) {
         if (closed) return
-        val sid = data.optString("sid")
-        if (data.optString("kind") == "offer") return answer(from, sid, data.optString("sdp"))
-        val peer = listOfNotNull(outgoing[from], incoming[from]).find { it.sid == sid } ?: return
-        when (data.optString("kind")) {
-            "answer" -> peer.pc?.setRemoteDescription(
-                Sdp(peer) { remoteReady(peer) },
-                SessionDescription(SessionDescription.Type.ANSWER, data.optString("sdp")),
-            )
-            "ice" -> {
-                val c = IceCandidate(data.optString("sdpMid"), data.optInt("sdpMLineIndex"), data.optString("candidate"))
-                if (peer.ready) peer.pc?.addIceCandidate(c) else peer.queue += c
-            }
-        }
+        (if (data.optString("media") == "cam") cam else mic).onSignal(from, data)
     }
 
     /** I (re)joined: everyone's ids are new, so all connections start over. */
@@ -162,83 +198,236 @@ class VoiceChat(
         myId = id
         supported = servers != null
         iceServers = servers?.let(::parseIceServers) ?: emptyList()
-        closeAll(incoming)
-        closeAll(outgoing)
+        mic.closeAll()
+        cam.closeAll()
         if (micOn) sync.setMic(true)
+        if (camOn) sync.setCam(true)
     }
 
     fun onMembers(list: List<Member>) {
+        if (closed) return
         members = list
-        val talking = list.filter { it.mic }.map { it.id }.toSet()
-        for (id in incoming.keys - talking) closePeer(incoming, id)
-        syncOutgoing()
+        mic.onMembers()
+        cam.onMembers()
     }
 
     fun close() {
         if (closed) return
         setMic(false)
+        setCam(false)
+        mic.closeAll()
+        cam.closeAll()
         closed = true
-        closeAll(incoming)
         main.removeCallbacksAndMessages(null)
         factory?.dispose()
         factory = null
         audioModule?.release()
         audioModule = null
+        egl?.release()
+        egl = null
     }
 
     // ---- Connections
 
-    private fun createPeer(map: MutableMap<String, Peer>, id: String, sid: String): Peer {
-        closePeer(map, id)
-        val peer = Peer(id, sid, outgoing = map === outgoing)
-        map[id] = peer
-        val config = PeerConnection.RTCConfiguration(iceServers).apply {
-            sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
+    /** Everything about either the microphones or the cameras in the room. */
+    private inner class Channel(private val camera: Boolean) {
+        val outgoing = mutableMapOf<String, Peer>() // members receiving mine
+        val incoming = mutableMapOf<String, Peer>() // members I receive
+        private val warned = mutableSetOf<String>()
+        var mine: MediaStreamTrack? = null
+            private set
+
+        fun start(track: MediaStreamTrack) {
+            mine = track
+            warned.clear()
         }
-        peer.pc = factory().createPeerConnection(config, Observer(peer))
-        return peer
+
+        fun stop() {
+            for (id in outgoing.keys.toList()) closePeer(outgoing, id)
+            mine?.dispose()
+            mine = null
+        }
+
+        /** Matches outgoing connections to who is in the room right now. */
+        fun syncOutgoing() {
+            if (closed) return
+            val receivers = if (mine == null) emptySet()
+            else members.filter { (if (camera) it.camera else it.voice) && it.id != myId }.map { it.id }.toSet()
+            for (id in outgoing.keys - receivers) closePeer(outgoing, id)
+            for (id in receivers - outgoing.keys) call(id)
+        }
+
+        fun onMembers() {
+            val sending = members.filter { if (camera) it.cam else it.mic }.map { it.id }.toSet()
+            for (id in incoming.keys - sending) closePeer(incoming, id)
+            syncOutgoing()
+        }
+
+        private fun call(id: String) {
+            val track = mine ?: return
+            val peer = createPeer(outgoing, id, UUID.randomUUID().toString())
+            val timeout = Runnable { callFailed(peer) }
+            peer.timeout = timeout
+            main.postDelayed(timeout, CONNECT_TIMEOUT_MS)
+            val pc = peer.pc ?: return
+            // Every member gets their own copy of the picture, so keep each one small.
+            val encodings = if (camera) listOf(RtpParameters.Encoding(null, true, null).apply { maxBitrateBps = CAM_BITRATE })
+            else emptyList()
+            pc.addTransceiver(
+                track,
+                RtpTransceiver.RtpTransceiverInit(
+                    RtpTransceiver.RtpTransceiverDirection.SEND_ONLY,
+                    listOf(if (camera) "camera" else "voice"),
+                    encodings,
+                ),
+            )
+            pc.createOffer(Sdp(peer, onFailure = { callFailed(peer) }) { sendLocal(peer, "offer", it!!) }, MediaConstraints())
+        }
+
+        private fun callFailed(peer: Peer) {
+            if (peer.closed) return
+            if (warned.add(peer.id)) listener.onUnreachable(peer.id, camera)
+            closePeer(outgoing, peer.id)
+            main.postDelayed({ syncOutgoing() }, RETRY_MS)
+        }
+
+        private fun answer(from: String, sid: String, sdp: String) {
+            val peer = createPeer(incoming, from, sid)
+            val giveUp = { if (!peer.closed) closePeer(incoming, from) }
+            val pc = peer.pc ?: return giveUp()
+            pc.setRemoteDescription(
+                Sdp(peer, giveUp) {
+                    remoteReady(peer)
+                    pc.createAnswer(Sdp(peer, giveUp) { sendLocal(peer, "answer", it!!) }, MediaConstraints())
+                },
+                SessionDescription(SessionDescription.Type.OFFER, sdp),
+            )
+        }
+
+        fun onSignal(from: String, data: JSONObject) {
+            val sid = data.optString("sid")
+            if (data.optString("kind") == "offer") return answer(from, sid, data.optString("sdp"))
+            val peer = listOfNotNull(outgoing[from], incoming[from]).find { it.sid == sid } ?: return
+            when (data.optString("kind")) {
+                "answer" -> peer.pc?.setRemoteDescription(
+                    Sdp(peer) { remoteReady(peer) },
+                    SessionDescription(SessionDescription.Type.ANSWER, data.optString("sdp")),
+                )
+                "ice" -> {
+                    val c = IceCandidate(data.optString("sdpMid"), data.optInt("sdpMLineIndex"), data.optString("candidate"))
+                    if (peer.ready) peer.pc?.addIceCandidate(c) else peer.queue += c
+                }
+            }
+        }
+
+        private fun createPeer(map: MutableMap<String, Peer>, id: String, sid: String): Peer {
+            closePeer(map, id)
+            val peer = Peer(id, sid)
+            map[id] = peer
+            val config = PeerConnection.RTCConfiguration(iceServers).apply {
+                sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
+            }
+            peer.pc = factory().createPeerConnection(config, Observer(peer, map === outgoing))
+            return peer
+        }
+
+        private fun closePeer(map: MutableMap<String, Peer>, id: String) {
+            val peer = map.remove(id) ?: return
+            peer.closed = true
+            peer.timeout?.let(main::removeCallbacks)
+            if (peer.track is VideoTrack) listener.onVideoEnded(id)
+            peer.track = null
+            peer.pc?.dispose()
+            peer.pc = null
+        }
+
+        fun closeAll() {
+            for (id in outgoing.keys.toList()) closePeer(outgoing, id)
+            for (id in incoming.keys.toList()) closePeer(incoming, id)
+        }
+
+        private fun sendLocal(peer: Peer, kind: String, sdp: SessionDescription) {
+            peer.pc?.setLocalDescription(
+                Sdp(peer) { signal(peer, kind, JSONObject().put("sdp", sdp.description)) },
+                sdp,
+            )
+        }
+
+        private fun remoteReady(peer: Peer) {
+            peer.ready = true
+            for (c in peer.queue) peer.pc?.addIceCandidate(c)
+            peer.queue.clear()
+        }
+
+        private fun signal(peer: Peer, kind: String, data: JSONObject) {
+            data.put("sid", peer.sid).put("kind", kind)
+            if (camera) data.put("media", "cam")
+            sync.rtc(peer.id, data)
+        }
+
+        private inner class Observer(private val peer: Peer, private val outgoing: Boolean) : PeerConnection.Observer {
+            override fun onIceCandidate(c: IceCandidate) = onMain(peer) {
+                signal(
+                    peer, "ice",
+                    JSONObject().put("candidate", c.sdp).put("sdpMid", c.sdpMid).put("sdpMLineIndex", c.sdpMLineIndex),
+                )
+            }
+
+            override fun onConnectionChange(state: PeerConnection.PeerConnectionState) = onMain(peer) {
+                if (!outgoing) return@onMain
+                when (state) {
+                    PeerConnection.PeerConnectionState.CONNECTED -> {
+                        peer.timeout?.let(main::removeCallbacks)
+                        warned.remove(peer.id)
+                    }
+                    PeerConnection.PeerConnectionState.FAILED -> callFailed(peer)
+                    else -> {}
+                }
+            }
+
+            override fun onTrack(transceiver: RtpTransceiver) = onMain(peer) {
+                if (outgoing) return@onMain
+                val track = transceiver.receiver.track()
+                peer.track = track
+                when (track) {
+                    is AudioTrack -> track.setVolume(volume) // plays by itself
+                    is VideoTrack -> listener.onVideo(peer.id, track)
+                    else -> {}
+                }
+            }
+
+            override fun onSignalingChange(state: PeerConnection.SignalingState?) {}
+            override fun onIceConnectionChange(state: PeerConnection.IceConnectionState?) {}
+            override fun onIceConnectionReceivingChange(receiving: Boolean) {}
+            override fun onIceGatheringChange(state: PeerConnection.IceGatheringState?) {}
+            override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>?) {}
+            override fun onAddStream(stream: MediaStream?) {}
+            override fun onRemoveStream(stream: MediaStream?) {}
+            override fun onDataChannel(channel: DataChannel?) {}
+            override fun onRenegotiationNeeded() {}
+        }
     }
 
-    private fun closePeer(map: MutableMap<String, Peer>, id: String) {
-        val peer = map.remove(id) ?: return
-        peer.closed = true
-        peer.timeout?.let(main::removeCallbacks)
-        peer.pc?.dispose()
-        peer.pc = null
+    /** Runs [block] on the main thread, unless the connection is gone by then. */
+    private fun onMain(peer: Peer, block: () -> Unit) {
+        main.post { if (!peer.closed) block() }
     }
 
-    private fun closeAll(map: MutableMap<String, Peer>) {
-        for (id in map.keys.toList()) closePeer(map, id)
+    private inner class Sdp(
+        private val peer: Peer,
+        private val onFailure: () -> Unit = {},
+        private val onSuccess: (SessionDescription?) -> Unit,
+    ) : SdpObserver {
+        override fun onCreateSuccess(sdp: SessionDescription) = onMain(peer) { onSuccess(sdp) }
+        override fun onSetSuccess() = onMain(peer) { onSuccess(null) }
+        override fun onCreateFailure(error: String?) = onMain(peer, onFailure)
+        override fun onSetFailure(error: String?) = onMain(peer, onFailure)
     }
 
-    private fun sendLocal(peer: Peer, sdp: SessionDescription) {
-        peer.pc?.setLocalDescription(
-            Sdp(peer) {
-                signal(peer, if (peer.outgoing) "offer" else "answer", JSONObject().put("sdp", sdp.description))
-            },
-            sdp,
-        )
-    }
+    // ---- WebRTC itself, created on first use so people who never use it don't load it
 
-    private fun remoteReady(peer: Peer) {
-        peer.ready = true
-        for (c in peer.queue) peer.pc?.addIceCandidate(c)
-        peer.queue.clear()
-    }
+    private fun egl(): EglBase = egl ?: EglBase.create().also { egl = it }
 
-    private fun signal(peer: Peer, kind: String, data: JSONObject) =
-        sync.rtc(peer.id, data.put("sid", peer.sid).put("kind", kind))
-
-    private fun parseIceServers(a: JSONArray) = (0 until a.length()).map { i ->
-        val s = a.getJSONObject(i)
-        val urls = s.getJSONArray("urls")
-        PeerConnection.IceServer.builder((0 until urls.length()).map { urls.getString(it) })
-            .setUsername(s.optString("username"))
-            .setPassword(s.optString("credential"))
-            .createIceServer()
-    }
-
-    /** Created on first use, so people who never use voice don't load WebRTC. */
     private fun factory(): PeerConnectionFactory = factory ?: run {
         PeerConnectionFactory.initialize(
             PeerConnectionFactory.InitializationOptions.builder(context).createInitializationOptions(),
@@ -262,67 +451,29 @@ class VoiceChat(
             })
             .createAudioDeviceModule()
         audioModule = adm
-        PeerConnectionFactory.builder().setAudioDeviceModule(adm).createPeerConnectionFactory().also { factory = it }
+        PeerConnectionFactory.builder()
+            .setAudioDeviceModule(adm)
+            .setVideoEncoderFactory(DefaultVideoEncoderFactory(eglContext, true, false))
+            .setVideoDecoderFactory(DefaultVideoDecoderFactory(eglContext))
+            .createPeerConnectionFactory()
+            .also { factory = it }
     }
 
-    private fun micFailed() {
-        main.post {
-            if (closed || !micOn) return@post
-            setMic(false)
-            listener.onMicError()
-        }
-    }
-
-    /** Runs [block] on the main thread, unless the connection is gone by then. */
-    private fun onMain(peer: Peer, block: () -> Unit) {
-        main.post { if (!peer.closed) block() }
-    }
-
-    private inner class Sdp(
-        private val peer: Peer,
-        private val onFailure: () -> Unit = {},
-        private val onSuccess: (SessionDescription?) -> Unit,
-    ) : SdpObserver {
-        override fun onCreateSuccess(sdp: SessionDescription) = onMain(peer) { onSuccess(sdp) }
-        override fun onSetSuccess() = onMain(peer) { onSuccess(null) }
-        override fun onCreateFailure(error: String?) = onMain(peer, onFailure)
-        override fun onSetFailure(error: String?) = onMain(peer, onFailure)
-    }
-
-    private inner class Observer(private val peer: Peer) : PeerConnection.Observer {
-        override fun onIceCandidate(c: IceCandidate) = onMain(peer) {
-            signal(
-                peer, "ice",
-                JSONObject().put("candidate", c.sdp).put("sdpMid", c.sdpMid).put("sdpMLineIndex", c.sdpMLineIndex),
-            )
-        }
-
-        override fun onConnectionChange(state: PeerConnection.PeerConnectionState) = onMain(peer) {
-            if (!peer.outgoing) return@onMain
-            when (state) {
-                PeerConnection.PeerConnectionState.CONNECTED -> {
-                    peer.timeout?.let(main::removeCallbacks)
-                    warned.remove(peer.id)
-                }
-                PeerConnection.PeerConnectionState.FAILED -> callFailed(peer)
-                else -> {}
-            }
-        }
-
-        // Received audio plays by itself; nothing to do for the rest.
-        override fun onSignalingChange(state: PeerConnection.SignalingState?) {}
-        override fun onIceConnectionChange(state: PeerConnection.IceConnectionState?) {}
-        override fun onIceConnectionReceivingChange(receiving: Boolean) {}
-        override fun onIceGatheringChange(state: PeerConnection.IceGatheringState?) {}
-        override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>?) {}
-        override fun onAddStream(stream: MediaStream?) {}
-        override fun onRemoveStream(stream: MediaStream?) {}
-        override fun onDataChannel(channel: DataChannel?) {}
-        override fun onRenegotiationNeeded() {}
+    private fun parseIceServers(a: JSONArray) = (0 until a.length()).map { i ->
+        val s = a.getJSONObject(i)
+        val urls = s.getJSONArray("urls")
+        PeerConnection.IceServer.builder((0 until urls.length()).map { urls.getString(it) })
+            .setUsername(s.optString("username"))
+            .setPassword(s.optString("credential"))
+            .createIceServer()
     }
 
     private companion object {
         const val RETRY_MS = 3000L
         const val CONNECT_TIMEOUT_MS = 20_000L
+        const val CAM_WIDTH = 640
+        const val CAM_HEIGHT = 480
+        const val CAM_FPS = 20
+        const val CAM_BITRATE = 500_000
     }
 }

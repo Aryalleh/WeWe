@@ -16,5 +16,7 @@
     <string name="leave">Leave room</string>
     <string name="invite">Invite</string>
     <string name="microphone">Microphone</string>
+    <string name="camera">Camera</string>
+    <string name="volumes">Volume of the movie and of voices</string>
     <string name="invite_pick_movie">Joining room “%1$s”. Pick your copy of the movie.</string>
 </resources>

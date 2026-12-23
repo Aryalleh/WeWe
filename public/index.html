@@ -121,7 +121,11 @@
             <span id="time">0:00 / 0:00</span>
             <span class="spacer"></span>
             <span id="syncInfo" class="muted small" title="Drift from the shared timeline"></span>
-            <input id="volume" type="range" min="0" max="1" step="0.05" value="1" title="Volume" />
+            <button id="volBtn" aria-expanded="false" aria-controls="volPanel" title="Volume of the movie and of voices">🔊</button>
+            <div id="volPanel">
+              <label>🎬 Movie <input id="volume" type="range" min="0" max="1" step="0.05" value="1" /></label>
+              <label>🎤 Voices <input id="voiceVolume" type="range" min="0" max="1" step="0.05" value="1" /></label>
+            </div>
             <select id="rate" title="Playback speed">
               <option value="0.5">0.5×</option>
               <option value="0.75">0.75×</option>
@@ -131,6 +135,7 @@
               <option value="2">2×</option>
             </select>
             <button class="mic-btn" aria-pressed="false" title="Turn on your microphone (v)"><span>🎤</span></button>
+            <button class="cam-btn" aria-pressed="false" title="Turn on your camera (c)"><span>📷</span></button>
             <label class="iconbtn" title="Load subtitles (.srt / .vtt)">CC
               <input id="subInput" type="file" accept=".srt,.vtt" hidden />
             </label>
@@ -140,6 +145,8 @@
         </div>
       </div>
     </main>
+
+    <div id="cams" class="hidden"></div>
 
     <aside id="sidebar">
       <header>
@@ -165,6 +172,7 @@
       </div>
       <form id="chatForm">
         <button type="button" class="mic-btn" aria-pressed="false" title="Turn on your microphone (v)"><span>🎤</span></button>
+        <button type="button" class="cam-btn" aria-pressed="false" title="Turn on your camera (c)"><span>📷</span></button>
         <input id="chatInput" maxlength="500" placeholder="Say something…" autocomplete="off" />
       </form>
     </aside>

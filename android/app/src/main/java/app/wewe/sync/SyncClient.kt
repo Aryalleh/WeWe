@@ -28,6 +28,10 @@ data class Member(
     val voice: Boolean = false,
     /** Their microphone is on. */
     val mic: Boolean = false,
+    /** Their app can show cameras. */
+    val camera: Boolean = false,
+    /** Their camera is on. */
+    val cam: Boolean = false,
 )
 
 /**
@@ -48,7 +52,7 @@ class SyncClient(
         fun onMembers(members: List<Member>)
         fun onChat(from: String?, text: String, system: Boolean)
         fun onReaction(from: String, emoji: String)
-        /** A voice chat connection message from another member. */
+        /** A voice or camera connection message from another member. */
         fun onRtc(from: String, data: JSONObject)
         fun onError(message: String)
     }
@@ -83,7 +87,7 @@ class SyncClient(
                 for (i in 0 until 8) scheduler.schedule({ ping() }, i * 120L, TimeUnit.MILLISECONDS)
                 pingTask?.cancel(false)
                 pingTask = scheduler.scheduleWithFixedDelay({ ping() }, 3, 3, TimeUnit.SECONDS)
-                send(JSONObject().put("t", "join").put("room", room).put("name", name).put("voice", true))
+                send(JSONObject().put("t", "join").put("room", room).put("name", name).put("voice", true).put("camera", true))
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
@@ -129,6 +133,7 @@ class SyncClient(
     fun chat(text: String) = send(JSONObject().put("t", "chat").put("text", text))
     fun reaction(emoji: String) = send(JSONObject().put("t", "reaction").put("emoji", emoji))
     fun setMic(on: Boolean) = send(JSONObject().put("t", "mic").put("on", on))
+    fun setCam(on: Boolean) = send(JSONObject().put("t", "cam").put("on", on))
     fun rtc(to: String, data: JSONObject) = send(JSONObject().put("t", "rtc").put("to", to).put("data", data))
     fun setBuffering(b: Boolean) = send(JSONObject().put("t", "buffering").put("buffering", b))
     fun setReady(b: Boolean) = send(JSONObject().put("t", "ready").put("ready", b))
@@ -224,6 +229,8 @@ class SyncClient(
             ready = m.optBoolean("ready"),
             voice = m.optBoolean("voice"),
             mic = m.optBoolean("mic"),
+            camera = m.optBoolean("camera"),
+            cam = m.optBoolean("cam"),
         )
     }
 }

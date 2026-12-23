@@ -22,6 +22,15 @@ class Prefs(context: Context) {
         get() = sp.getString("room", "") ?: ""
         set(v) = sp.edit().putString("room", v).apply()
 
+    /** Volumes from 0 to 1, on top of the phone's own. */
+    var movieVolume: Float
+        get() = sp.getFloat("movieVolume", 1f)
+        set(v) = sp.edit().putFloat("movieVolume", v).apply()
+
+    var voiceVolume: Float
+        get() = sp.getFloat("voiceVolume", 1f)
+        set(v) = sp.edit().putFloat("voiceVolume", v).apply()
+
     fun resumePosition(uri: Uri): Long = sp.getLong("pos:$uri", 0L)
 
     /** Stored as a fraction (0..1000) too so the library can draw progress bars. */
